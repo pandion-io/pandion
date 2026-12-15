@@ -76,11 +76,11 @@
 
 ## P1 — 运行时与 I/O 原型
 
-- [ ] **P1-001 I/O 抽象与 `sim` 后端**
+- [x] **P1-001 I/O 抽象与 `sim` 后端**（2026-12-15）
   - 依赖：P0-011
-  - 交付：`pandion-runtime` 的 `Listener`/`Connection` 契约测试；`sim` duplex 流、慢消费者、半包、断连、超限注入；`pandion-ingest` 只依赖抽象，不直接依赖 mio/epoll/IOCP。
+  - 交付：`pandion-runtime` 的 `Listener`/`Connection` 契约测试（native TCP 与 sim 共用：半包、回显、断连）；`sim::SimListener`/`SimConnector` 有界队列；`sim::SimConnection` 固定容量双工流与故障注入（EOF、写失败、慢消费者背压、队列过载）；`pandion-ingest` 只依赖 `pandion-runtime` 抽象（`accept` 泛型，无 epoll/IOCP/io_uring 直接依赖）。
   - 验收：PLAT-02、MEM-02。
-  - 状态：待办。
+  - 证据：`cargo test -p pandion-runtime` → 4 unit + 7 transport contract tests passed；`cargo test -p pandion-ingest` → `accept_works_over_sim_backend ... ok`；Windows 交叉 check 通过。
 
 - [ ] **P1-002 Windows 构建与 IOCP 冒烟**
   - 依赖：P0-007/P0-011
