@@ -29,6 +29,7 @@
 | [docs/DESIGN.md](docs/DESIGN.md) | 总体架构摘要、数据流、保留的 duckparq 行为 |
 | [docs/MEMORY.md](docs/MEMORY.md) | 常量内存契约、预算分配、背压与观测 |
 | [docs/RUNTIME.md](docs/RUNTIME.md) | 每核 Tokio `current_thread`、`!Send` 热路径、I/O 后端（epoll/IOCP/sim/uring/wasm） |
+| [docs/PLATFORMS.md](docs/PLATFORMS.md) | 平台支持：Linux/Windows Tier 1、wasm/wisp Tier 2、Windows 注意事项与 sim 测试后端 |
 | [docs/PARSING.md](docs/PARSING.md) | 解析分离设计：transport / framing / parser / canonical schema |
 | [docs/STORAGE.md](docs/STORAGE.md) | Arrow/Parquet、S3（体积预算）、DuckDB/DuckLake、wasm 结论、查询内存 |
 | [docs/IPC.md](docs/IPC.md) | OTLP 接入、gRPC 后置、UDS、进程内 channel、iceoryx2/Zenoh/rzmq 取舍 |

@@ -82,11 +82,11 @@
   - 验收：PLAT-02、MEM-02。
   - 证据：`cargo test -p pandion-runtime` → 4 unit + 7 transport contract tests passed；`cargo test -p pandion-ingest` → `accept_works_over_sim_backend ... ok`；Windows 交叉 check 通过。
 
-- [ ] **P1-002 Windows 构建与 IOCP 冒烟**
+- [x] **P1-002 Windows 构建与 IOCP 冒烟**（2026-12-15）
   - 依赖：P0-007/P0-011
-  - 交付：`windows-latest` CI 构建；每核 `current_thread` + Tokio/mio IOCP echo；路径/信号/控制台差异记录；DuckDB Windows 构建探针（可与 P5-007 合并）。
+  - 交付：`windows-latest` CI 构建 + `cargo test --workspace`；每核 `current_thread` + Tokio/mio IOCP 经 `native::TcpListener` 契约测试覆盖（半包/回显/断连）；`CorePool`/`serve_listener` 测试在 Windows 运行；Windows 路径/信号/控制台/文件语义记录于 `docs/PLATFORMS.md`；DuckDB Windows 构建探针并入 P5-007。
   - 验收：PLAT-01。
-  - 状态：待办。
+  - 证据：CI run `49529652661` → `windows` job success（`cargo test --workspace`）；`docs/PLATFORMS.md`。
 
 - [x] **P1-003 每核 Tokio 运行时骨架**（2026-12-15）
   - 依赖：P0-011

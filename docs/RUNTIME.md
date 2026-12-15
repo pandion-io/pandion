@@ -85,6 +85,7 @@ rt.block_on(local.run(async {
 - **io_uring 是设计目标，不是硬依赖**。传输层不得直接调用 epoll/io_uring/IOCP。
 - 平台差异收敛在 `pandion-runtime`；`pandion-ingest` 只依赖抽象 trait。
 - 同一套协议/解析/管线测试必须能在 `sim` 后端运行，无需真实网络。
+- 平台支持级别与 Windows 注意事项见 [PLATFORMS.md](PLATFORMS.md)。
 
 ### 4.2 后端矩阵
 
