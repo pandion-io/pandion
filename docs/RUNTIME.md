@@ -37,6 +37,7 @@ rt.block_on(local.run(async {
 ```
 
 - 一个 OS 线程 = 一个 runtime = 一个核；线程数在启动时固定。
+- `pandion-runtime` 提供 `CorePool`（固定线程数、每个线程一个 `current_thread` runtime + `LocalSet`、共享 `Shutdown` 信号并 join）与 `serve_listener`（按连接上限背压、`JoinSet` 拥有处理器、关闭时取消并回收）。
 - 每个核 `bind` + `SO_REUSEPORT`（Linux）或由 acceptor 按连接分派；连接生命周期不跨核。
 - 所有热路径任务用 `spawn_local`，future 可以是 `!Send`；禁止 `tokio::spawn` 把 `Send` 的任务丢进多线程调度器。
 - 不用 `#[tokio::main]`；不用 `Runtime::new()` 默认 multi-thread。

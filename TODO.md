@@ -88,11 +88,11 @@
   - 验收：PLAT-01。
   - 状态：待办。
 
-- [ ] **P1-003 每核 Tokio 运行时骨架**
+- [x] **P1-003 每核 Tokio 运行时骨架**（2026-12-15）
   - 依赖：P0-011
-  - 交付：N 个 OS 线程 × 各自 `current_thread` runtime + `LocalSet`；`!Send` 连接状态；固定任务/连接上限；启动/优雅关闭；无 `worker_threads`。
+  - 交付：`pandion-runtime::CorePool`（固定线程数、每线程 `current_thread` + `LocalSet`、命名线程、启动失败回滚、共享 `Shutdown` 并 join）；`serve_listener`（连接数信号量背压、`JoinSet` 拥有本地处理器、关闭时 abort+回收、监听器错误传播）；`!Send` 处理器测试。
   - 验收：MEM-01（短跑）、PERF-01（初步）。
-  - 状态：待办。
+  - 证据：`cargo test -p pandion-runtime` → 4 unit + 7 transport + 4 pool/serve tests passed（含每核命名线程、连接上限背压、关闭取消、错误传播）。
 
 - [ ] **P1-004 Soak/基准 harness**
   - 交付：固定负载生成（OTLP traces/metrics/logs）、RSS/allocator/队列采样、结果 JSON + 图表；min-of-N、CPU pinning、A/A 噪声；standard 画像（2 vCPU/1 GiB）。
