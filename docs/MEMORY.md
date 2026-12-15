@@ -1,5 +1,8 @@
 # 常量内存设计
 
+- 状态：v1（2026-12-15，标准画像 2 vCPU / 1 GiB）
+- 关联：[ARCH-TODO A-MEM1](../ARCH-TODO.md)、[RUNTIME.md](RUNTIME.md)、[ACCEPTANCE.md](ACCEPTANCE.md)
+
 ## 1. 定义
 
 > **工作集内存 = 启动时按配置分配的固定池/队列/批缓冲 + 固定上限的查询内存，不随流量、消息数、并发或运行时长无界增长。**
@@ -10,6 +13,8 @@
 - 稳态下热路径不调用全局分配器（或只做有界、可回收的小分配）；
 - 超限行为明确：背压、拒绝（OTLP `RESOURCE_EXHAUSTED` / HTTP 429/503）或有界磁盘 spool；
 - 通过长时间高压 soak 测试验证 RSS 稳定在预算附近。
+
+**标准资源画像**：2 vCPU / 1 GiB RSS。所有默认值、soak 与基准以此为准；`small`（1 vCPU / 512 MiB）与 `dev`（不限，仅开发）为次要画像。
 
 ## 2. 为什么会长期涨（背景结论）
 
@@ -44,6 +49,8 @@
 - 用结构化并发（`TaskTracker`/`JoinSet` 或自定义）确保连接关闭/取消时任务被取消并释放；禁止 detached 任务永久等待 channel。
 - 线程数固定：I/O reactor 每核固定、DuckDB/Parquet/S3 上传各自固定专用线程/线程池；禁止按请求创建线程或使用会无限增长的 blocking pool。
 - 每核独立 runtime/事件循环（thread-per-core）；无 work-stealing（详见 `RUNTIME.md`）。
+- Tokio 仅以每核 `current_thread` runtime + `LocalSet`/`LocalRuntime` 形式出现；热路径状态 `!Send`，从类型上阻止任务迁移。
+- 禁止 `#[tokio::main]`、`new_multi_thread`、`worker_threads > 1`、`tokio::spawn` 承载热路径大对象。
 
 ### 3.4 同步阻塞工作
 
@@ -60,7 +67,7 @@
 ### 3.6 查询内存
 
 - DuckDB：设置 `memory_limit`、`threads`、`temp_directory` 允许 spill；查询并发用信号量限制；超时/客户端断开时取消。
-- DataFusion（如果采用）：必须配置固定 memory pool（如 `FairSpillPool`/`GreedyMemoryPool` 等价物）+ DiskManager spill + 固定 target partitions；注意 DataFusion 当前依赖 Tokio，与无 Tokio 约束冲突（见 `STORAGE.md`）。
+- DataFusion（v1 不采用，若未来采用）：必须配置固定 memory pool（如 `FairSpillPool`/`GreedyMemoryPool` 等价物）+ DiskManager spill + 固定 target partitions；注意 DataFusion 当前依赖 Tokio 异步执行，需隔离/评估（见 `STORAGE.md`）。
 - 结果序列化按批流式写出；避免中间 JSON 字符串整体分配，可用 `serde_json`/`simd-json` 流式写。
 
 ### 3.7 分配器（辅助层）
@@ -69,18 +76,27 @@
 - 可配合 glibc 应急参数（若不换 allocator）：`MALLOC_ARENA_MAX=2`、`mallopt(M_MMAP_THRESHOLD/M_TRIM_THRESHOLD)`、定期 `malloc_trim(0)`；这些只是止损且效果依 glibc 版本，不是设计依赖。
 - 关键仍是：**池化 + 原核归还 + 有界队列**，不能只靠换 allocator。
 
-## 4. 建议预算表（示例，待基准校准）
+## 4. 预算表（标准画像：2 vCPU / 1 GiB）
 
-| 阶段 | 预算示例（总 256 MiB） | 说明 |
-|---|---|---:|
-| Ingest 请求/连接 buffer | 32 MiB | 固定连接上限 × 每连接读写 buffer 上限 |
-| 解析/Arrow builders | 32 MiB | 每核/每批固定 slot |
-| 跨阶段队列 | 48 MiB | 按字节 semaphore |
-| Parquet writer + 上传 staging | 32 MiB | 固定 row group / multipart part buffer |
-| DuckDB 查询 | 64 MiB + temp spill | `memory_limit` 硬限制 |
-| 运行时/库/余量 | 48 MiB | 含线程栈、元数据、内部结构 |
+`BudgetLedger` 管理 768 MiB，预留 256 MiB 给非账本开销（线程栈、allocator 保留、库内部、OS 页表等）：
 
-实际预算应以压测和部署 RAM 配置为准；总 budget 通过配置暴露，但必须有上限校验。
+| 阶段 | 预算（MiB） | 说明 |
+|---|---:|---|
+| Ingest 请求/连接 buffer | 64 | 固定连接上限 × 每连接读写 buffer 上限 |
+| 解析/Arrow builders | 128 | 每核/每批固定 slot |
+| 跨阶段队列 | 96 | 按字节 semaphore |
+| Pipeline processors | 64 | 批内处理、聚合有界基数 |
+| Parquet writer + 上传 staging | 96 | 固定 row group / multipart part buffer |
+| DuckDB 查询 | 256 + temp spill | `memory_limit` 硬限制 |
+| Metadata/Turso | 16 | 单写者、小事务 |
+| Runtime/库/余量（账本内） | 48 | 小结构、配置快照、指标 |
+| **账本合计** | **768** | |
+| 非账本预留 | 256 | 线程栈、allocator、OS/lib |
+| **总画像** | **1024** | RSS 目标 ≤ 1 GiB × 1.10（MEM-01） |
+
+`small` 画像（1 vCPU / 512 MiB）按比例缩减：查询 128 MiB、解析 64 MiB、队列 48 MiB、writer 48 MiB、ingest 32 MiB、pipeline 32 MiB、metadata 8 MiB、账本内余量 24 MiB，合计 384 MiB + 非账本 128 MiB。
+
+实际预算应以压测和部署 RAM 配置为准；总 budget 通过配置暴露，但必须有上限校验。任何预算调整都要记录在 ARCH-TODO 并跑 MEM-01/MEM-04。
 
 ## 5. 可观测与验证
 

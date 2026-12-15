@@ -2,7 +2,7 @@
 
 - 状态：v1（2026-12-15）
 - 关联：[ARCHITECTURE.md §19](ARCHITECTURE.md)、[ARCH-TODO A-REF1](../ARCH-TODO.md)
-- 原则：**只复用与“无 Tokio/常量内存/许可兼容/长期可维护”相容的部分**；每个依赖都要写明“取什么、不取什么、为什么”。
+- 原则：**只复用与“每核 Tokio/常量内存/许可兼容/长期可维护”相容的部分**；每个依赖都要写明“取什么、不取什么、为什么”。
 
 ## 总表
 
@@ -15,7 +15,7 @@
 | [opentelemetry-rust-contrib](https://github.com/open-telemetry/opentelemetry-rust-contrib) | 官方 contrib 包（Apache-2.0） | resource detectors（若做自身遥测）；propagators 参考 | Datadog exporter（0.20.1 后已弃用并于 2026-08 移除）、ETW/user-events（Windows）、框架 instrumentation（面向应用而非服务端） |
 | [dendro-parse](https://github.com/dendrodb/dendro-parse) | 自有 SQL 解析器（Apache-2.0） | 数据访问层解析 SQL、AST schema 版本化 | 绕过它直接执行 SQL；在网关外使用引擎连接 |
 | [rust-perf-lint](https://github.com/coreseekdev/rust-perf-lint) | 性能/lint 工具箱（submodule） | clippy 规则集、PERF/ARCH AST lints、perf-guard 布局/arena、type-size audit、alloc probe、flamegraph | 在运行时依赖；把 lint 当性能证明 |
-| [Turso](https://github.com/tursodatabase/turso) | Rust 嵌入式 SQL（SQLite 兼容，MIT） | 元数据/认证/设置存储；优先 `turso_core`（无 Tokio） | `turso` 高层 crate 默认的 Tokio 依赖进入 reactor 线程 |
+| [Turso](https://github.com/tursodatabase/turso) | Rust 嵌入式 SQL（SQLite 兼容，MIT） | 元数据/认证/设置存储；仅 `turso_core`（无 Tokio） | 旧 SQLite 文件迁移；`turso` 高层 crate 的 Tokio 依赖进入 reactor |
 | [DuckDB](https://github.com/duckdb/duckdb-rs) | 嵌入式分析引擎（MIT） | OLAP 查询 + DuckLake（初期）；`memory_limit`/spill | 把引擎句柄暴露给上层；在其上做未受限查询 |
 | rzmq / Zenoh / iceoryx2 | 消息/IPC 库 | 仅在多进程/多机需求成立时重新评估：同机零拷贝选 iceoryx2；跨机才考虑 Zenoh | 单进程默认引入（增加协议/拷贝/运行时开销） |
 
@@ -26,7 +26,7 @@
 - 官方实现：API/SDK + OTLP exporters。2026-10 的 0.33.1 起，OTLP 的 Logs/Metrics exporter 为 Stable，Traces exporter 仍为 Beta。
 - OTLP 接收端需要的是**消息类型**，不是 exporter：用 `prost-build` 从 OTLP proto 生成，或只取 `opentelemetry-proto` 的消息模块，绕开 tonic transport。
 - 若未来做 Rust 客户端（`pandion-mcp` 之外的出站遥测），可在客户端侧使用官方 exporter；服务端不引入其运行时。
-- `opentelemetry-otlp` 的 HTTP 路径基于 reqwest/hyper，gRPC 路径基于 tonic，都依赖 Tokio：与本项目的 reactor 约束冲突。
+- `opentelemetry-otlp` 的 HTTP 路径基于 reqwest/hyper，gRPC 路径基于 tonic，都依赖 Tokio：服务端不引入；v1 只做 OTLP/HTTP 收包。
 
 ### otel-arrow（OTAP）
 
@@ -59,7 +59,7 @@
   - resource detectors：若自身遥测需要探测 host/process/k8s 资源属性，可选择性使用；
   - propagators：只在作为客户端出站时有用；
   - Datadog exporter：已弃用/移除（迁移到 Datadog 的 `dd-trace-rs`），不能作为服务端 Datadog 兼容入站解析的依据；Datadog 入站需要自己实现 wire 解析（现有 Go 版作为行为 oracle）。
-- ETW/user-events 是 Windows 专用，本项目以 Linux/容器为主，不引入。
+- ETW/user-events 是 Windows 专用；Pandion 支持 Windows Tier 1，但自身遥测不引入 ETW（保持跨平台最小面）。
 
 ### dendro-parse
 
@@ -84,11 +84,11 @@
 - Rust API：
   - `turso` 高层 crate（当前 0.9.0-pre.10）是异步 API，依赖 Tokio（`tokio = { features = ["full"] }`）、reqwest 等；
   - `turso_core` 不依赖 Tokio（使用 `polling` reactor，io_uring 可选），更符合本项目约束。
-- 计划：固定版本；`turso_core` + 薄适配层跑在固定 metadata 线程；若必须用 `turso` API，则隔离在专用 `current_thread` runtime，绝不进 reactor。COMPAT-02 验证现有 SQLite 文件、事务、并发与备份/回滚。
+- 计划：固定版本；仅 `turso_core` + 薄适配层跑在固定 metadata 线程；`turso` 高层 API 不进入 reactor。COMPAT-02 验证空库初始化、schema 升级、事务、单写者并发与备份/恢复；**不迁移旧 SQLite 文件**。
 - 已知限制（随版本变化，以其 `COMPAT.md` 为准）：无多进程访问、无多线程、无 savepoints/triggers/views/vacuum 等，需逐项确认对我们 schema 的影响。
 
 ### rzmq / Zenoh / iceoryx2（暂不引入）
 
 - 单进程不需要外部 IPC；进程内有界通道更符合常量内存。
-- 若未来拆进程：同机优先 UDS/OTLP；严格无 Tokio 且需零拷贝大 payload 才考虑 iceoryx2（同步 API、固定共享内存池）；Zenoh 跨机但内部依赖 Tokio，与约束冲突。
+- 若未来拆进程：同机优先 UDS/OTLP；同机零拷贝大 payload 才考虑 iceoryx2（同步 API、固定共享内存池）；Zenoh 跨机但内部依赖 Tokio，需隔离。
 - 参考 [IPC.md](IPC.md)。

@@ -68,7 +68,7 @@ MCP 客户端            ──stdio─▶  pandion-mcp ──HTTP──▶ REST
 
 ### 4.2 部署
 
-- 单二进制（可含嵌入静态 UI）或容器；本地盘或 S3 兼容对象存储。
+- 单二进制（可含嵌入静态 UI）或容器；本地盘或 S3 兼容对象存储。Linux x86_64 与 Windows x86_64 为 Tier 1；wasm/wisp 仅实验性 transport。
 - 元数据（用户、会话、key 哈希、设置、仪表盘、服务标签）存本地 Turso 数据库文件。
 - 不需要外部数据库/消息队列；OTel Collector 不再是必需组件（可选地作为兼容前端）。
 
@@ -78,16 +78,18 @@ MCP 客户端            ──stdio─▶  pandion-mcp ──HTTP──▶ REST
 
 ### 5.1 原则
 
-- **默认不使用 Tokio multi-thread work-stealing**。禁止任务在核间迁移。
-- 首选 **thread-per-core、共享无关**：每核固定线程，各自拥有 reactor、任务队列、buffer 池；跨核只传固定大小池化对象的所有权。
-- 若最终保留 Tokio（生态回退），只用**每核一个 `current_thread` runtime**（`LocalSet`/`LocalRuntime`）；不调用 `block_in_place`，不用 `spawn_blocking` 承载常驻工作。
+- **运行时：Tokio 每核独立 `current_thread` runtime + `LocalSet`/`LocalRuntime`**（A-RT1 决策 C）。禁止 multi-thread work-stealing，禁止任务在核间迁移。
+- 每核固定线程，各自拥有 runtime、任务队列、buffer 池；跨核只传固定大小池化对象的所有权。
+- 热路径状态 `!Send`；连接/请求/批次不跨核。
+- 不调用 `block_in_place`，不用 `spawn_blocking` 承载常驻工作。
 - 阻塞/同步工作（Parquet、S3、Turso、DuckDB）一律在**专用固定线程**，通过有界 channel 通信。
+- **I/O 后端可插拔**：io_uring 是设计目标但不是硬依赖；Linux/Windows/wasm/sim 通过 `pandion-runtime` 的抽象接入（§5.5）。
 
 ### 5.2 线程类别（数量固定，可配置上限）
 
 | 线程类 | 默认数量 | 运行时 | 拥有/职责 | 阻塞行为 |
 |---|---:|---|---|---|
-| Reactor（ingest + REST I/O） | 每核 1 | 自写同步状态机 + `mio`（首选）或 `compio` | 连接、HTTP/1 分帧、流式解压、路由、认证门面；把解析/查询请求投递给对应阶段 | 非阻塞 |
+| Reactor（ingest + REST I/O） | 每核 1（标准 2） | Tokio `current_thread` + `LocalSet` | 连接、HTTP/1 分帧、流式解压、路由、认证门面；把解析/查询请求投递给对应阶段 | 非阻塞 |
 | Parser | 0（内联）或每信号 1 | 同上/纯 CPU | OTLP/Datadog → canonical Arrow（见 §8）；内联时受批大小硬上限约束 | 纯 CPU，有界 |
 | Pipeline worker | 每信号 1 | 纯 CPU | processors、NestedBatch、fanout/ack | 纯 CPU，有界 |
 | Storage writer | 1 | 专用 std 线程 | Parquet 编码、临时文件、catalog 提交 | 阻塞 I/O |
@@ -106,13 +108,23 @@ MCP 客户端            ──stdio─▶  pandion-mcp ──HTTP──▶ REST
 - 跨线程消息只传池化句柄/所有权；`Arc` 只用于不可变的小元数据，不用于大 payload 的生命周期。
 - 禁止 detached 任务；使用结构化并发（连接拥有其请求任务；关闭连接即取消）。
 
-### 5.4 运行时选型（待 ARCH-TODO A-RT1）
+### 5.4 运行时决策（A-RT1）
 
-- A：自写同步状态机 + `mio`/epoll + std 线程（内存最可控）。
-- B：`compio`（io_uring thread-per-core，无 Tokio；注意每 I/O 请求分配与 sandbox 限制）。
-- C：Tokio 每核 `current_thread`（生态回退；参考 Pingora `NoStealRuntime`、Actix Web worker 模型）。
+**已选 C：Tokio 每核 `current_thread` runtime + `LocalSet`/`LocalRuntime`。**
 
-先做最小原型与 RSS soak，再决策；任何选项都必须满足 §5.1 与 `MEMORY.md`。
+- 理由：复用成熟 HTTP/TLS/timer 生态；`!Send` 热路径状态从类型上阻止任务迁移；Windows IOCP 由 Tokio/mio 覆盖；`LocalRuntime` 已稳定。
+- 硬约束：禁止 `#[tokio::main]`/`new_multi_thread`/`worker_threads > 1`；热路径用 `spawn_local`；阻塞工作走固定 `std::thread`。
+- 验证：M1 原型在 2 vCPU/1 GiB 下跑 24h soak，分配探针证明稳态无跨核大对象释放。
+
+### 5.5 I/O 抽象（A-IO1）
+
+- `pandion-runtime` 暴露 `Listener`/`Connection`/`RuntimeBuilder` 等小 trait；`pandion-ingest` 不直接依赖 epoll/io_uring/IOCP。
+- 后端：
+  - `native`：Linux epoll、Windows IOCP（Tokio/mio），v1 默认；
+  - `uring`：Linux io_uring，可选优化，不阻塞 v1；
+  - `sim`：内存通道 + 确定性调度，测试必需；
+  - `wasi-http`/`wisp`：wasm transport 实验后端，不覆盖 DuckDB/Turso 查询引擎。
+- 平台差异只允许出现在 `pandion-runtime`；协议/管线测试必须能在 `sim` 上运行。
 
 ---
 
@@ -122,11 +134,12 @@ MCP 客户端            ──stdio─▶  pandion-mcp ──HTTP──▶ REST
 
 ```
 pandion-core
+ ├── pandion-runtime（每核 Tokio、I/O 后端、固定线程原语）
  ├── pandion-parse-otlp
  ├── pandion-parse-datadog
  ├── pandion-pipeline
  ├── pandion-storage ── pandion-query ── pandion-gateway
- ├── pandion-ingest
+ ├── pandion-ingest（依赖 pandion-runtime）
  ├── pandion-mcp
  └── pandion-server（组合根，依赖以上全部）
 ```
@@ -134,6 +147,7 @@ pandion-core
 **依赖规则**
 
 - `pandion-core` 不依赖其他 pandion crate、协议库、运行时、网络或存储。
+- `pandion-runtime` 只依赖 Tokio/平台库与 `pandion-core` 的最小类型；不依赖 ingest/pipeline/storage/query。
 - `pandion-parse-*` 只依赖 `pandion-core` 与纯解析库；协议类型不得越界。
 - `pandion-gateway` 依赖 `pandion-query`（OLAP）与 Turso（OLTP），不依赖 ingest/pipeline。
 - `pandion-mcp` 不依赖 storage/ingest/query 内部，只经 REST。
@@ -147,6 +161,16 @@ pandion-core
 - 不包含：具体协议、I/O、数据库、运行时。
 
 **接口**：`Signal`、`CanonicalBatch`、`BatchMeta`、`BudgetLedger`、`PoolSlot`、`PandionError`。
+
+### 6.1.1 `pandion-runtime`
+
+**职责**：每核运行时与 I/O 基础设施。
+- 构造 Tokio `current_thread` runtime + `LocalSet`/`LocalRuntime`；固定线程注册/关闭。
+- `Listener`/`Connection`/`RuntimeBuilder` trait；`native`（epoll/IOCP）、`sim`、可选 `uring`、实验性 wasm/wisp 后端。
+- 有界 channel / 回收队列 / 池化原语（与 `pandion-core` 的预算类型配合）。
+- 不包含：OTLP/Datadog 协议、SQL、存储、查询、业务配置。
+
+**接口**：`CoreId`、`CoreHandle`、`RuntimeBuilder`、`Listener`、`Connection`、`TransportKind`。
 
 ### 6.2 `pandion-parse-otlp`
 
@@ -165,12 +189,13 @@ pandion-core
 ### 6.4 `pandion-ingest`
 
 **职责**：HTTP/1 transport 与入口策略。
+- 通过 `pandion-runtime` 的 `Listener`/`Connection` 接收连接（不直接依赖 epoll/io_uring/IOCP）。
 - 监听、连接上限、HTTP/1 解析（`httparse`）、keep-alive、超时。
 - 路由：`/v1/{traces,metrics,logs}`、Datadog 路径；Content-Type 选择 parser。
 - 认证门面（调用 `pandion-server` 注入的 `Authenticator` trait）。
 - 流式解压（gzip/zstd）与解压后字节上限；请求体/头/连接数上限。
 - 调用 parser，把 canonical batch 投入 pipeline。
-- 未来 gRPC（4317）在此层实现或明确拒绝；见 ARCH-TODO A-OTLP2。
+- gRPC（4317）v1 明确不支持；未来以独立监听器/runtime 隔离（ARCH-TODO A-OTLP2）。
 
 ### 6.5 `pandion-pipeline`
 
@@ -366,11 +391,11 @@ REST 可暴露 `POST /api/v1/query/classify`（只读、仅认证用户/agent）
 
 ### 11.5 与 Turso 的关系
 
-- Turso 是 SQLite 兼容的嵌入式引擎；现有 SQLite 文件可直接打开（兼容性以 Turso `COMPAT.md` 为准）。
-- `turso` 高层 crate 当前依赖 Tokio（异步 API）；`turso_core` 本身不依赖 Tokio（基于 `polling`，可选 io_uring）。在无 Tokio 约束下：
-  - 首选直接使用 `turso_core` + 薄适配层，运行在固定 metadata 线程；
-  - 或把 `turso`/其异步 API 隔离在一个专用线程的 `current_thread` runtime 上（若必须），绝不进入 reactor 线程。
-- 版本固定、SQL 兼容性测试、迁移脚本与备份策略必须随实现落地。
+- Turso 是 SQLite 兼容的嵌入式引擎；但 v1 不迁移旧 SQLite 文件，元数据 schema 为 Pandion 原生（A-COMPAT2）。
+- `turso` 高层 crate 当前依赖 Tokio（异步 API）；`turso_core` 本身不依赖 Tokio（基于 `polling`，可选 io_uring）。接入方式：
+  - **仅使用 `turso_core` + 薄适配层**，运行在固定 metadata 线程；
+  - 不使用 `turso` 高层异步 API，避免其 Tokio 依赖进入 reactor。
+- 版本固定、SQL 兼容性测试、schema 升级脚本与备份策略必须随实现落地。
 
 ---
 
@@ -439,13 +464,15 @@ REST 可暴露 `POST /api/v1/query/classify`（只读、仅认证用户/agent）
 
 ---
 
-## 18. 兼容与迁移
+## 18. 兼容与版本
 
-- REST 契约、认证/权限语义、设置模型、DuckLake 布局尽量保持。
-- 元数据：SQLite 文件 → Turso（SQLite 兼容文件格式；需验证）。迁移工具 + 备份 + 回滚演练。
-- 数据：现有 Parquet/DuckLake catalog 原地读取或提供迁移工具；由 ARCH-TODO A-COMPAT1 拍板。
+- **v1 不兼容旧 `duckparq` 的数据/catalog/元数据，不提供迁移工具**；Go 版仅作为差分 oracle 与性能基线（A-COMPAT1/A-COMPAT2 已收口）。
+- REST 契约、认证/权限语义、设置模型尽量与基线产品行为一致（用户可见），但内部 schema 可以不同。
+- 元数据：Pandion 原生 Turso schema（`schema_version` + 幂等初始化）；升级脚本可重入、有备份/回滚。
+- 数据：固定 DuckDB/DuckLake extension 版本；同一大版本内 Parquet/catalog 可读写；跨 DuckDB 主版本不自动升级。
+- 配置：`PANDION_*` 前缀；配置 schema 有版本与默认值；破坏性变更需版本化。
 - OTel Collector：可选保留为兼容前端；不是必需。
-- 发布前用 Go 版作为差分 oracle（相同输入 → 存储/查询结果对比）。
+- 发布前用冻结的 Go 版作为差分 oracle（相同输入 → 存储/查询结果对比）。
 
 ---
 
@@ -469,10 +496,12 @@ REST 可暴露 `POST /api/v1/query/classify`（只读、仅认证用户/agent）
 
 架构决策见 [ARCH-TODO.md](../ARCH-TODO.md)（每个决策包含背景、选项、门槛、验收、状态）。当前 open 的主要决策：
 
-- A-RT1 运行时（mio / compio / Tokio no-steal）。
-- A-QRY1 查询引擎与 DuckLake 兼容。
-- A-OTLP2 gRPC 支持策略。
+- A-IO1 I/O 抽象与 native/sim/Windows/wasm 后端。
+- A-RT2 池化所有权与跨线程回收契约。
+- A-RT3 阻塞工作线程布局验证。
+- A-QRY1 DuckDB/DuckLake 构建与 Windows 验证（wasm 查询明确不做）。
 - A-GW1 dendro-parse 集成与 DuckDB 文法缺口。
-- A-DB1 Turso 接入方式（`turso_core` vs 隔离 `turso`）。
-- A-COMPAT1 现有数据/元数据迁移。
-- A-PERF1 perf-lint 门禁与基线。
+- A-STO1 S3 客户端选型（体积预算已定）。
+- A-DB1 Turso `turso_core` 接入原型。
+- A-PERF1 perf-lint baseline/enforce。
+- A-OTLP3 DogStatsD 范围。

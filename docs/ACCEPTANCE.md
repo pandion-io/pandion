@@ -1,6 +1,6 @@
 # 验收标准与机制
 
-- 状态：v0（2026-12-15）
+- 状态：v1（2026-12-15；运行时/平台/兼容范围已收口）
 - 关联：[GOAL.md](../GOAL.md)、[ARCHITECTURE.md](ARCHITECTURE.md)、[TODO.md](../TODO.md)、[ARCH-TODO.md](../ARCH-TODO.md)
 
 验收项有稳定 ID，`TODO.md` 的任务必须引用至少一个 ID。没有证据（命令、数字、日志、复现步骤）不算通过。
@@ -67,10 +67,10 @@
 ## B. 内存与资源
 
 ### MEM-01 长期 RSS 平台（Nightly → Release）
-- **标准**：在配置预算内长期运行，RSS 不随流量/时间单调增长。
-- **机制**：24h+ soak（2× 目标负载 + 周期性突发 + 慢消费者/慢 S3/慢查询注入）；采样 RSS、allocator live bytes、队列字节、池占用、线程数。
+- **标准**：在标准画像（**2 vCPU / 1 GiB RSS**）预算内长期运行，RSS 不随流量/时间单调增长。
+- **机制**：24h+ soak（2× 目标负载 + 周期性突发 + 慢消费者/慢 S3/慢查询注入）；采样 RSS、allocator live bytes、队列字节、池占用、线程数；固定 CPU 亲和与负载生成器。
 - **门槛**：
-  - 预热 1h 后，峰值 RSS ≤ 配置总额度 × 1.10；
+  - 预热 1h 后，峰值 RSS ≤ 1 GiB × 1.10；
   - 最后 12h 的线性斜率 ≤ 1 MiB/h 且 ≤ 预算的 2%；
   - 队列/池指标无单调增长；拒绝计数可选。
 - **当前**：未验证（骨架）。
@@ -95,8 +95,8 @@
 ## C. 性能
 
 ### PERF-01 接入吞吐（Nightly → Release）
-- **标准**：相同硬件、相同 OTLP 负载下，ingest spans/s/core 不低于 Go 基线；或达到 M1 后确定的绝对目标（写入 ARCH-TODO）。
-- **机制**：固定负载生成器（telemetrygen/自写）、CPU pinning、5 次取中位；同时记录 p50/p99 请求延迟、CPU/span、RSS。
+- **标准**：相同硬件、相同 OTLP 负载下，ingest spans/s/core 不低于冻结的 Go `duckparq` 基线；或达到 M1 后确定的绝对目标（写入 ARCH-TODO）。
+- **机制**：固定负载生成器（telemetrygen/自写）、CPU pinning、5 次取中位；同时记录 p50/p99 请求延迟、CPU/span、RSS。Go 基线在 M1 开始时冻结一次，之后只允许用同一二进制/同一负载重跑，不允许随 Pandion 调参而更新。
 - **门槛**：吞吐 ≥ 基线 × 1.0；p99 延迟 ≤ 基线 × 2.0（或 ARCH-TODO 批准）；RSS 满足 MEM-01。
 
 ### PERF-02 查询延迟（Nightly → Release）
@@ -105,9 +105,12 @@
 - **门槛**：p95 ≤ 基线 × 1.20；超时/错误率不升高。
 
 ### PERF-03 资源效率（Release）
-- **标准**：空闲 RSS、启动时间、二进制大小在预算内（预算由 M1 确定并棘轮）。
-- **机制**：`/usr/bin/time -v`、`hyperfine`、`cargo bloat`/`llvm-size`。
-- **门槛**：记录并只允许变好；解释任何增长。
+- **标准**：空闲 RSS、启动时间、二进制大小在预算内：
+  - release stripped Linux x86_64 默认构建 ≤ 40 MiB；启用 S3 feature ≤ 42 MiB；
+  - 空闲 RSS ≤ 256 MiB（2 vCPU/1 GiB 画像）；
+  - 冷启动到可服务 ≤ 2 s（本地盘，无 extension 下载）。
+- **机制**：`/usr/bin/time -v`、`hyperfine`、`cargo bloat`/`llvm-size`；记录并只允许变好；解释任何增长。
+- **门槛**：数值记录并棘轮；超预算需 ARCH-TODO 批准。
 
 ---
 
@@ -188,22 +191,24 @@
 
 ---
 
-## G. 兼容与迁移
+## G. 兼容与版本
 
-### COMPAT-01 DuckLake/Parquet 兼容（Release）
-- **标准**：现有 duckparq 数据集（catalog + Parquet）可被读取/查询，结果与基线一致；或提供经批准的迁移工具且可回滚。
-- **机制**：真实脱敏数据集 + 基线查询回放；迁移前后对比；catalog 备份/恢复演练。
-- **门槛**：代表性查询 100% 语义一致；迁移幂等；回滚演练成功。
+> **范围声明**：v1 不考虑与旧 `duckparq` 的数据/catalog/元数据兼容，也不提供迁移工具；Go 版仅作为差分 oracle 与性能基线。以下兼容项只针对 **Pandion 自身版本之间**。
 
-### COMPAT-02 元数据迁移 SQLite → Turso（Release）
-- **标准**：现有 `duckparq_auth.db` 能被 Turso 打开；用户/会话/key 哈希/settings/dashboards/tags 全部 round-trip；迁移幂等、有备份与回滚。
-- **机制**：fixture DB + 迁移脚本 + 应用层 e2e；Turso `COMPAT.md` 对照；并发写测试（Turso MVCC）。
-- **门槛**：0 行丢失/改变；登录/鉴权/设置/仪表盘 e2e 通过；回滚可用。
+### COMPAT-01 DuckDB/DuckLake 格式与版本（Release）
+- **标准**：Pandion v1 产生的 Parquet + DuckLake catalog 在声明的 DuckDB/DuckLake extension 版本内可读写；升级 v0.x → v0.(x+1) 后，旧数据集可查询，结果与升级前一致；不承诺跨 DuckDB 主版本自动升级。
+- **机制**：固定 DuckDB/extension 版本；用 v0.1 数据集 fixture 在升级后回放代表性查询；catalog 备份/恢复演练；Parquet 往返校验。
+- **门槛**：fixture 数据集 100% 可读；代表性查询 100% 语义一致；升级/回滚步骤文档化。
 
-### COMPAT-03 配置兼容（Release）
-- **标准**：现有 `DUCKPARQ_*`/`AWS_*`/Railway 环境变量被识别（或提供映射与弃用警告）；行为一致。
-- **机制**：配置矩阵测试；启动日志审计。
-- **门槛**：P0 配置 100% 兼容或文档化迁移。
+### COMPAT-02 Turso 元数据 schema 版本（Release）
+- **标准**：Pandion 原生 Turso schema 可从空库幂等初始化；`schema_version` 升级脚本可重入；用户/会话/key 哈希/settings/dashboards/tags 在备份/恢复后完整；不依赖 Turso 未实现的 savepoints/triggers/views。
+- **机制**：空库初始化测试 + fixture 升级测试 + 备份/恢复演练 + 并发写测试（单写者）。
+- **门槛**：0 行丢失/改变；初始化与升级幂等；备份可恢复；回滚可用。
+
+### COMPAT-03 配置与发布兼容（Release）
+- **标准**：Pandion 自身配置 schema 有版本与默认值；同一大版本内新增配置不破坏旧配置文件；环境变量前缀为 `PANDION_*`（不再识别 `DUCKPARQ_*`）；发布说明列出破坏性变更。
+- **机制**：配置矩阵测试；启动日志审计；版本化配置 schema。
+- **门槛**：旧版配置文件可启动或给出明确迁移提示；破坏性变更必须版本化。
 
 ---
 
@@ -231,12 +236,16 @@
 | 单批记录数 | 10,000 | 可配置，有上限 |
 | flush 间隔 | 60 s | 运行时设置 |
 | flush 最大批 | 5,000 records 或字节上限 | 运行时设置 |
-| 最大连接数 | 1,024 | 可配置 |
-| 查询并发 | 2 | 固定信号量 |
+| 最大连接数 | 512 | 可配置；2 vCPU 标准画像 |
+| reactor 线程数 | 2 | 固定，等于 vCPU |
+| 查询并发 | 1 | 固定信号量；标准画像 1 个 query 线程 |
 | 查询内存 | 256 MiB（DuckDB `memory_limit`） | 有 temp spill |
 | 查询超时 | 30 s（详情页）/ 60 s（聚合） | 可配置 |
 | 返回行/字节上限 | 10,000 行 / 32 MiB | 流式，超限截断并标注 |
+| S3 上传并发 | 2 | in-flight part 数固定 |
+| S3 multipart part | 8–16 MiB | 可配置，有上限 |
 | 磁盘 spool（可选） | 1 GiB 环形 | 满则拒绝 |
+| 进程线程总数 | ≤ 12（标准画像） | 启动时固定 |
 
 这些是**待基准校准的建议值**，不是既成事实；测试断言“配置生效且超限被拒绝”，具体数值在 M1/M3 校准并棘轮。
 
@@ -245,12 +254,28 @@
 ## J. 发布检查表（Release Gate）
 
 - [ ] 全部 PR/Nightly/Release 验收项通过，证据链接齐全
-- [ ] MEM-01 24h soak 报告
-- [ ] PERF-01/02 与基线对比报告
+- [ ] MEM-01 24h soak 报告（2 vCPU / 1 GiB）
+- [ ] PERF-01/02 与冻结 Go 基线对比报告
+- [ ] PERF-03 体积/启动/空闲 RSS 记录
 - [ ] REL-01/02 故障注入报告
 - [ ] SEC-01/02 矩阵与 SQL 语料报告
-- [ ] COMPAT-01/02/03 迁移与回滚演练
+- [ ] COMPAT-01/02/03 版本升级与回滚演练（**不含旧 duckparq 数据迁移**）
+- [ ] PLAT-01 Windows 构建与基础 e2e；PLAT-02 `sim` 后端测试
 - [ ] QUAL-01/02/03/04 门禁输出
-- [ ] 文档、CHANGELOG、版本号、submodule pointers 一致
-- [ ] 部署清单（镜像、扩展、S3 权限、环境变量）验证
+- [ ] 文档、CHANGELOG、版本号、submodule pointers（含 `pandion-web`）一致
+- [ ] 部署清单（Linux/Windows、镜像、扩展、S3 权限、环境变量）验证
 - [ ] 回滚方案（上一版本二进制 + 数据/catalog 备份）
+
+---
+
+## K. 平台与可移植性
+
+### PLAT-01 Windows 构建与运行（PR → Release）
+- **标准**：Windows x86_64（MSVC）可构建 `pandion-server`/`pandion-mcp`；基础 e2e（OTLP/HTTP ingest → flush → query → REST health）通过；DuckDB/DuckLake 在 Windows 可加载（或文档化明确限制）。
+- **机制**：GitHub Actions `windows-latest` 矩阵（fmt/clippy/test + 构建）；本地 Windows 冒烟脚本；路径/换行/信号/控制台处理测试。
+- **门槛**：构建 0 error；基础 e2e 绿；无 Linux 专有调用泄漏（`cfg` 检查）。
+
+### PLAT-02 I/O 后端与模拟通道（PR → Nightly）
+- **标准**：同一套 ingest/协议代码可在 `native` 与 `sim` 后端运行；`sim` 后端可注入慢消费者、断连、半包、超限；Linux epoll 与 Windows IOCP 行为一致（允许文档化差异）。
+- **机制**：transport trait 契约测试；`sim` 确定性测试；跨平台 CI；可选 `uring` 后端失败回退测试。
+- **门槛**：协议测试在两种后端 100% 通过；`sim` 测试可复现；无平台专有类型进入 `pandion-ingest` 公共接口。

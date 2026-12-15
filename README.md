@@ -10,11 +10,12 @@
 
 1. **全 Rust 技术栈**：不引入 Go，不维护第二套后端构建机制；后端由单一 Cargo workspace 构建。
 2. **常量内存**：工作集有硬上限 `O(budget)`，不随吞吐或运行时长增长；超限时背压、拒绝或有界落盘，不能无界分配。详见 [docs/MEMORY.md](docs/MEMORY.md)。
-3. **默认避免 Tokio work-stealing**：Tokio 多线程 runtime 的 work-stealing + 跨线程释放 + glibc arena 会造成长期 RSS 不回落。默认采用 thread-per-core / 共享无关模型；若最终保留 Tokio，只允许每核独立 `current_thread` runtime，禁止 multi-thread work-stealing。详见 [docs/RUNTIME.md](docs/RUNTIME.md)。
+3. **每核 Tokio，禁止 work-stealing**：Tokio 多线程 runtime 的 work-stealing + 跨线程释放 + glibc arena 会造成长期 RSS 不回落。只允许每核独立 `current_thread` runtime（`LocalSet`/`LocalRuntime`），热路径 `!Send`，阻塞工作走固定专用线程。详见 [docs/RUNTIME.md](docs/RUNTIME.md)。
 4. **解析分离**：传输/分帧、协议解析、规范化、流水线处理、存储/查询严格分层；解析器是纯的、有界的、无 I/O 的 bytes → canonical Arrow 转换。详见 [docs/PARSING.md](docs/PARSING.md)。
-5. **组织方式**：Cargo workspace + 每个 crate 独立 git 仓库作为 submodule（`crates/<name>`），详见 [docs/WORKSPACE.md](docs/WORKSPACE.md)。
-6. **数据访问层**：所有 SQL 经 `pandion-gateway`（`dendro-parse` 解析）进入数据库；网关给出 **OLTP / OLAP** 分类建议并路由。元数据用 [Turso](https://github.com/tursodatabase/turso)，分析数据用 DuckDB/DuckLake。
-7. **质量门禁**：`rust-perf-lint`（submodule `tools/rust-perf-lint`）分层检查分配、布局与模块结构。
+5. **组织方式**：Cargo workspace + 每个 crate 独立 git 仓库作为 submodule（`crates/<name>`）；前端为独立 `web` submodule。详见 [docs/WORKSPACE.md](docs/WORKSPACE.md)。
+6. **数据访问层**：所有 SQL 经 `pandion-gateway`（`dendro-parse` 解析）进入数据库；网关给出 **OLTP / OLAP** 分类建议并路由。元数据用 [Turso](https://github.com/tursodatabase/turso)（`turso_core`），分析数据用 DuckDB/DuckLake。
+7. **平台**：Linux x86_64 与 Windows x86_64 为 Tier 1；io_uring 是设计目标但非硬依赖；I/O 后端可插拔（epoll/IOCP/sim，wasm 实验）。
+8. **质量门禁**：`rust-perf-lint`（submodule `tools/rust-perf-lint`）分层检查分配、布局与模块结构；release stripped 默认 ≤ 40 MiB，S3 feature ≤ 42 MiB。
 
 ## 文档索引
 
@@ -27,12 +28,12 @@
 | [docs/REFERENCES.md](docs/REFERENCES.md) | 上游参考项目与复用边界（otel-arrow、weaver、opentelemetry-rust、Rotel、contrib…） |
 | [docs/DESIGN.md](docs/DESIGN.md) | 总体架构摘要、数据流、保留的 duckparq 行为 |
 | [docs/MEMORY.md](docs/MEMORY.md) | 常量内存契约、预算分配、背压与观测 |
-| [docs/RUNTIME.md](docs/RUNTIME.md) | 运行时选型：无 Tokio / thread-per-core、Tokio no-steal 回退、Pingora/Actix 先例 |
+| [docs/RUNTIME.md](docs/RUNTIME.md) | 每核 Tokio `current_thread`、`!Send` 热路径、I/O 后端（epoll/IOCP/sim/uring/wasm） |
 | [docs/PARSING.md](docs/PARSING.md) | 解析分离设计：transport / framing / parser / canonical schema |
-| [docs/STORAGE.md](docs/STORAGE.md) | Arrow/Parquet、S3、DuckDB/DuckLake、查询内存与替代路线 |
-| [docs/IPC.md](docs/IPC.md) | OTLP 接入形态、UDS、进程内 channel、iceoryx2/Zenoh/rzmq 取舍 |
-| [docs/WORKSPACE.md](docs/WORKSPACE.md) | workspace + git submodule crate 组织、依赖方向、工作流 |
-| [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | 待拍板事项：runtime、查询引擎、gRPC、兼容性等 |
+| [docs/STORAGE.md](docs/STORAGE.md) | Arrow/Parquet、S3（体积预算）、DuckDB/DuckLake、wasm 结论、查询内存 |
+| [docs/IPC.md](docs/IPC.md) | OTLP 接入、gRPC 后置、UDS、进程内 channel、iceoryx2/Zenoh/rzmq 取舍 |
+| [docs/WORKSPACE.md](docs/WORKSPACE.md) | workspace + git submodule crate 组织、`pandion-web`、依赖方向、工作流 |
+| [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | 已决/开放事项：S3 选型、Turso 接入、Windows、wasm、io_uring 等 |
 
 ## Workspace 布局
 
@@ -50,8 +51,10 @@ pandion/
 │   └── rust-perf-lint/        # submodule：lint/alloc/layout 工具
 ├── vendor/
 │   └── dendro-parse/          # submodule：自有 SQL 解析器（数据访问层）
+├── web/                       # submodule：pandion-web（React/Vite，不参与 Cargo）
 └── crates/
     ├── pandion-core/             # 协议无关核心契约、canonical schema、内存预算原语
+    ├── pandion-runtime/          # 每核 Tokio、I/O 后端（epoll/IOCP/sim）、固定线程原语
     ├── pandion-parse-otlp/       # 纯 OTLP 解析器（protobuf/JSON -> canonical Arrow）
     ├── pandion-parse-datadog/    # 纯 Datadog 解析器
     ├── pandion-ingest/           # HTTP/1 transport、路由、认证、分帧；调用 parser

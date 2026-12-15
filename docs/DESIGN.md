@@ -43,7 +43,7 @@ Datadog HTTP ──────────────┼─> pandion-ingest（
                             │        ▼
                             └─> pandion-query（固定并发；DuckDB memory_limit + spill；流式返回）
                                       │
-                                      ├─ REST API（自写 HTTP/1 或固定 worker runtime）
+                                      ├─ REST API（每核 current_thread runtime + axum/tower 或 pandion-runtime HTTP）
                                       ├─ MCP（pandion-mcp 经 REST，只读）
                                       └─ 静态 Web UI
 ```
@@ -55,7 +55,7 @@ Datadog HTTP ──────────────┼─> pandion-ingest（
 1. **零外部 DB 服务**：查询/存储状态在嵌入式 DuckLake catalog + 本地/S3 Parquet；auth/settings 在本地嵌入式 **Turso**（SQLite 文件格式兼容）。
 2. **热路径非阻塞**：ingest 只写入有界 buffer/流水线；flush 由独立 writer 按 batch/时间触发。
 3. **DuckLake zero-LIST 布局**：按 `(year(ts), month(ts), day(ts))` 分区，查询剪枝依赖本地 catalog 元数据，不做 S3 LIST。
-4. **S3 供应商中立**：优先 `DUCKPARQ_S3_*`，回退 `AWS_*` 与 Railway Bucket 变量。
+4. **S3 供应商中立**：S3/R2/Tigris/MinIO；配置使用 `PANDION_S3_*`（不兼容旧 `DUCKPARQ_S3_*`）。
 5. **运行时设置存 DB**：flush/buffer、retention、compaction、session TTL、UI refresh 等是 `app_settings` 行，可热更新，不由环境变量控制（环境变量只放基础设施地址/路径/S3/CORS 等）。
 6. **认证/权限**：单管理员（Argon2id）；ingest key (`dpq_`) 只写；agent key (`dpqa_`) 只读且只能 `GET` 查询路由 / `POST /api/v1/query`；`/mcp` bearer-only 并重新进入 REST 鉴权。
 7. **查询契约**：见 `../duckparq/docs/{trace,log,metrics}-api.md`、`mcp.md`；Web 用 uPlot，列式数组、清理实例。
@@ -64,17 +64,15 @@ Datadog HTTP ──────────────┼─> pandion-ingest（
 
 1. **解析分离**（`PARSING.md`）：transport ≠ parser ≠ canonical schema ≠ pipeline ≠ storage。
 2. **入站即列式**：OTLP 解码后直接写 `arrow-rs` builders，pipeline/storage/query 共用列式表示，避免中间 owned 对象树。
-3. **共享无关 / 线程每核**（`RUNTIME.md`）：固定线程、任务不迁移、热路径固定 buffer 池、跨线程只传池对象所有权。
-4. **所有内存有账本**（`MEMORY.md`）：队列/批/池/查询按字节配额；超限背压或拒绝。
+3. **每核运行时**（`RUNTIME.md`）：Tokio 每核 `current_thread` + `LocalSet`；任务不迁移、热路径 `!Send`、固定 buffer 池、跨线程只传池对象所有权；I/O 后端可插拔。
+4. **所有内存有账本**（`MEMORY.md`）：队列/批/池/查询按字节配额；超限背压或拒绝；标准画像 2 vCPU / 1 GiB。
 5. **重同步工作离开 I/O 线程**：Parquet 编码、S3 上传、DuckDB 查询在专用固定线程。
-6. **官方兼容优先不牺牲可控内存**：OTLP/HTTP 为标准入口；gRPC 是待决项（见 `IPC.md`）。
-7. **数据访问只经网关**：所有 SQL 由 `pandion-gateway` 经 `dendro-parse` 解析并分类为 OLTP/OLAP/Reject；跨库 JOIN 禁止，由服务端两段式编排（`ARCHITECTURE.md §9`）。
-7. **先测量再优化**：先做无 Tokio / 无 stealing 的最小骨架并验证 RSS 平稳，再评估 io_uring、thread-per-core runtime、自定义解码器等。
+6. **官方兼容优先不牺牲可控内存**：OTLP/HTTP 4318 为标准入口；gRPC 4317 v1 不做（`ARCH-TODO A-OTLP2`）。
+7. **数据访问只经网关**：所有 SQL 由 `pandion-gateway` 经 `dendro-parse` 解析并分类为 OLTP/OLAP/Reject；跨库 JOIN 禁止，由服务端两段式编排（`ARCHITECTURE.md §11`）。
+8. **先测量再优化**：先用每核 runtime 最小骨架验证 RSS 平稳，再评估 io_uring 后端、自定义解码器、PGO 等。
 
-## 5. 待决事项
+## 5. 已决与开放
 
-见 `OPEN_QUESTIONS.md`。影响架构最大的三项：
+已决：运行时 C（每核 `current_thread`）、DuckDB+DuckLake v1、OTLP/HTTP 优先、Turso `turso_core`、无旧数据兼容、Web 独立子模块、Windows Tier 1。
 
-- 运行时/查询引擎/gRPC 等仍待拍板；项目名已定为 `Pandion`。
-- 运行时：无运行时同步状态机（`mio`/epoll） vs `compio`（io_uring） vs Tokio 每核 `current_thread` + no-steal。
-- 查询/目录：保留 DuckDB + DuckLake（能接受 C++ 构建、运行时加载 extension） vs 纯 Rust 查询栈（DataFusion 依赖 Tokio，与无 Tokio 约束冲突；或自研受限查询）的取舍。
+开放项见 `OPEN_QUESTIONS.md`，主要包括：S3 客户端选型、Turso 接入原型、Windows DuckDB 构建、wasm/wisp 是否落地、io_uring 可选后端、DogStatsD 范围。

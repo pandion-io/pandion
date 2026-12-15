@@ -7,6 +7,7 @@ exclude = []
 # submodule crate 为保持可独立构建，package 元数据在各自 Cargo.toml 中显式声明。
 [workspace.dependencies]
 pandion-core = { path = "crates/pandion-core" }
+pandion-runtime = { path = "crates/pandion-runtime" }
 pandion-parse-otlp = { path = "crates/pandion-parse-otlp" }
 pandion-parse-datadog = { path = "crates/pandion-parse-datadog" }
 pandion-ingest = { path = "crates/pandion-ingest" }

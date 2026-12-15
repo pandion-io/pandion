@@ -19,3 +19,16 @@ if [[ -x tools/rust-perf-lint/scripts/perf-lint.sh ]]; then
 else
   echo "!! tools/rust-perf-lint missing; run: git submodule update --init --recursive" >&2
 fi
+
+if command -v cargo-deny >/dev/null 2>&1; then
+  echo "==> cargo deny"
+  cargo deny check
+else
+  echo "!! cargo-deny not installed; CI runs it (https://embarkstudios.github.io/cargo-deny/)"
+fi
+
+# Windows is Tier 1; the target is optional locally but checked in CI.
+if rustup target list --installed 2>/dev/null | grep -qx x86_64-pc-windows-gnu; then
+  echo "==> cargo check (windows-gnu)"
+  cargo check --workspace --all-targets --target x86_64-pc-windows-gnu
+fi

@@ -1,53 +1,160 @@
-# 运行时与线程模型
+# 运行时、I/O 与线程模型
 
-## 1. 约束与背景
+- 状态：v1（2026-12-15，A-RT1 决策 C 已落账）
+- 关联：[ARCH-TODO A-RT1/A-IO1/A-RT2/A-RT3](../ARCH-TODO.md)、[MEMORY.md](MEMORY.md)、[ARCHITECTURE.md](ARCHITECTURE.md)
 
-- 观测到的长期 RSS 不回落：Tokio multi-thread work-stealing + 跨线程释放 + glibc ptmalloc arena 不还页叠加。
-- 结论：默认**不使用 Tokio multi-thread work-stealing**；设计目标为 thread-per-core、共享无关、任务不迁移、所有内存在 owner 线程释放/入池。
-- 是否彻底不用 Tokio（连 `current_thread`/Tokio 依赖都不用）仍是一个待拍板项，见 `OPEN_QUESTIONS.md`。本文档记录两条路线的设计要求。
+## 1. 决策与约束
 
-## 2. 首选路线：无 Tokio / thread-per-core
+**决策：Tokio 每核独立 `current_thread` runtime + `LocalSet`/`LocalRuntime`，禁止 multi-thread work-stealing。**
 
-### A. 同步状态机 + epoll（`mio`）+ std 线程
+选择理由：
 
-- 推荐给“极致常量内存”：每个核一个 OS 线程/一个 epoll；无 future、无 boxed task、无 work-stealing。
-- 连接、HTTP/1 解析状态机、buffer 全部固定在核内；跨核只通过固定容量 ring/channel 传池化 batch。
-- `mio` 仅提供事件通知，不提供异步执行器/task 分配。
-- 代价：HTTP/1 服务端、定时器、连接管理等需要自己实现（可控范围：HTTP/1.1 keep-alive、chunked、限流、超时）。
+- 复用成熟的 HTTP/TLS/timer/测试生态，避免自研整套 HTTP/1 服务端；
+- 每核一个 runtime、热路径状态 `!Send`，从类型上阻止任务迁移与跨核释放；
+- Windows 由 Tokio/mio 的 IOCP 支持覆盖，不需要把 io_uring 变成硬依赖；
+- `LocalRuntime` 已在 Tokio 1.51 稳定，per-core 模型是受支持的官方路径。
 
-### B. `compio`（io_uring，thread-per-core）
+同时满足：
 
-- 无 Tokio 的异步运行时：io_uring 驱动、每核独立 executor、无 work-stealing；Apache Iggy 2026 迁移评估后采用 compio（此前评估 monoio/glommio）。
-- 注意：
-  - compio 每个 I/O 请求会 box 分配（需要池化/mimalloc 抑制分配开销）；
-  - 容器/沙箱可能因 seccomp 禁止 `io_uring`；要求有 epoll 回退或部署环境确认；
-  - HTTP/OTLP/对象存储生态远少于 Tokio，需要更多自研或适配。
-- 其他无 Tokio thread-per-core 选项：`monoio`（维护偏慢，有 epoll/kqueue 回退）、`glommio`（社区 fork，Linux io_uring）、`nuclei` / `giong`（较新，需评估成熟度）。
+- **常量内存**：所有队列/池/任务/连接有固定上限；阻塞工作不进入 reactor。
+- **平台**：Linux（epoll，可选 io_uring 后端）、Windows（IOCP）、`sim`（测试）、实验性 wasm/wisp。
+- **可观测**：每核队列深度、池占用、任务数、拒绝数、线程数。
 
-## 3. 回退路线：保留 Tokio 但禁止 work-stealing
+## 2. 每核运行时模型
 
-如果最终必须复用 Tokio 生态（HTTP/tonic/reqwest 等），只允许：
+### 2.1 构造
 
-- **每核一个独立 `current_thread` runtime**（N 个 OS 线程各自 `Builder::new_current_thread().enable_all().build()`，`rt.block_on(...)` 驱动）。
-- 需要 `!Send` 状态用 `LocalSet` + `spawn_local`，或使用 Tokio `LocalRuntime`（`Builder::build_local(LocalOptions)`）。
-- 任务不迁移：连接/批处理状态留在本核；不要使用 `#[tokio::main]` 默认 multi-thread runtime，不要 `worker_threads` 多 worker。
-- 重同步工作（DuckDB、Parquet 编码、S3 上传、gzip/zstd 大块解压）放固定专用 `std::thread`，不使用 `spawn_blocking` 常驻任务，不调用 `block_in_place`。
-- 若无法满足，明确记录与 `MEMORY.md` 冲突。
+每个 reactor 线程执行：
 
-**先例/参考实现：**
+```rust
+let rt = tokio::runtime::Builder::new_current_thread()
+    .enable_all()
+    .build_local(tokio::runtime::LocalOptions::default())?; // 或 build() + LocalSet
+let local = tokio::task::LocalSet::new();
+rt.block_on(local.run(async {
+    // 本核的 listener、连接状态、池、任务
+}))
+```
 
-- Pingora（Cloudflare，`pingora-runtime`）：`Runtime::new_no_steal(threads, name)` / `work_stealing: false`，底层多个 `current_thread` Tokio runtime；offload 用固定 current-thread runtime 池。注意 Pingora 是代理框架（HTTP/1/2、gRPC/WS 代理、LB、缓存、TLS、优雅升级），不是 collector；其 runtime 思路/`pingora-runtime` 可参考或复用，但仍是基于 Tokio。
-- Actix Web / actix-server / actix-rt：每个 worker 一个单线程 Tokio runtime（`new_current_thread` + `LocalSet`，新版 worker 用 `LocalRuntime`）；`!Send`、无 work-stealing；代价是负载不均时空闲核不帮忙。
-- Tokio 官方：`current_thread` + `LocalSet` / `LocalRuntime`。
-- 小型示例：`thread-per-core` crate（core_affinity + 每核 current_thread runtime）。
+- 一个 OS 线程 = 一个 runtime = 一个核；线程数在启动时固定。
+- 每个核 `bind` + `SO_REUSEPORT`（Linux）或由 acceptor 按连接分派；连接生命周期不跨核。
+- 所有热路径任务用 `spawn_local`，future 可以是 `!Send`；禁止 `tokio::spawn` 把 `Send` 的任务丢进多线程调度器。
+- 不用 `#[tokio::main]`；不用 `Runtime::new()` 默认 multi-thread。
 
-## 4. 通用规则（两条路线都适用）
+### 2.2 `!Send` 热路径状态
 
-1. **线程布局**：N 个固定 I/O reactor/核线程 + 固定 writer 线程（Parquet/catalog）+ 固定上传线程/S3 + 固定查询线程（DuckDB）+ 元数据/认证访问。线程总数固定，不按请求创建。
-2. **连接分配**：每核 `bind` + `SO_REUSEPORT`，或 acceptor 按连接分派到固定核的队列；连接/请求状态不跨核。
-3. **负载不均**：thread-per-core 无 stealing 的代价；需要按连接/hash 均匀分布或预留溢出策略（可观测每核队列深度；不要用 steal 补救）。
-4. **内存所有权**：每核固定池；跨核只移交池 slot 所有权；消费者处理完归还 owner 核（不能跨线程 drop 非池化大对象）。若无法回原核，由接收核接管并明确预算。
-5. **阻塞/CPU 工作**：绝不放在单线程 reactor；用固定专用线程 + 有界 channel。
-6. **避免运行时隐式分配**：不使用无界任务、定时器风暴、每消息 `String`/`Box`；Tokio 路线使用 `TaskTracker`/`JoinSet` 等确保取消与回收。
-7. **监控**：每核队列深度/池等待、线程数、任务数（若有）、allocator live vs RSS；soak 测试验证。
-8. **ABI/部署**：CPU 亲和（`core_affinity`/`sched_setaffinity`）可选，先测量再启用；io_uring 在 Lambda/gVisor/seccomp 环境可能不可用，需要回退或避免依赖。
+- 连接、HTTP 解析器、解压器、buffer 池、Arrow builders、批状态全部留在本核，类型上不实现 `Send`（`Rc`/`RefCell`/`Cell`/`LocalSet`）。
+- 跨核只传**池化对象所有权**（slot id / pooled handle），不传 `Arc<Mutex<...>>` 包裹的热 buffer。
+- 不可变的小元数据（配置快照、schema 版本、表名）可以 `Arc` 共享，但不得承载大 payload。
+
+### 2.3 任务与取消
+
+- 禁止每条消息/每个 span spawn 任务；连接拥有固定数量的请求任务，任务数有上限。
+- 连接关闭 → 取消其子任务 → 归还 buffer → 减少计数；禁止 detached 任务永久等待 channel。
+- 定时器/重试/退避有固定容量；禁止 timer 风暴。
+- 每个核维护固定任务预算；超限时对入口施加背压，而不是继续 spawn。
+
+### 2.4 关闭
+
+- 收到 SIGTERM/CTRL-C：停止 accept → 每核排空有界队列（有截止时间）→ writer 提交已完成批次 → 退出。
+- 关闭顺序与超时在 `pandion-server` 统一编排；单核不得自行无限等待。
+
+## 3. 线程布局（数量固定）
+
+| 线程类 | 标准画像（2 vCPU） | 运行时 | 职责 | 阻塞行为 |
+|---|---:|---|---|---|
+| Reactor | 2 | Tokio `current_thread` + `LocalSet` | 连接、HTTP/1 分帧、流式解压、路由、认证门面 | 非阻塞 |
+| Parser | 0（内联）或按需固定 | 纯 CPU | OTLP/Datadog → canonical Arrow；受批大小上限约束 | 纯 CPU，有界 |
+| Pipeline worker | 每信号 1（可合并） | 纯 CPU | processors、NestedBatch、fanout/ack | 纯 CPU，有界 |
+| Storage writer | 1 | 专用 `std::thread` | Parquet 编码、临时文件、catalog 提交 | 阻塞 I/O |
+| Object upload | 1 | 专用 `std::thread` | S3 multipart（有界并发） | 阻塞 I/O |
+| Metadata | 1 | 专用 `std::thread` | Turso/`turso_core`、auth/settings/dashboard OLTP | 同步 DB |
+| Query | 1 | 专用 `std::thread` | DuckDB/DuckLake 连接与查询 | 同步 DB |
+| Maintenance | 1 | 专用 `std::thread` | retention、compaction、孤儿清理、备份 | 阻塞 I/O |
+
+- 标准画像下线程总数约 7–9；所有线程启动时创建，运行期不创建线程。
+- 阻塞线程使用有界 channel 与 reactor 通信；channel 容量按字节记账。
+- 可选 CPU 亲和（`core_affinity`）先测量再启用；不要默认绑核导致 Windows/容器行为异常。
+- 线程栈按需设置（如 2–4 MiB），避免 2 vCPU/1 GiB 环境下栈占用过大。
+
+## 4. I/O 抽象与平台后端（A-IO1）
+
+### 4.1 原则
+
+- **io_uring 是设计目标，不是硬依赖**。传输层不得直接调用 epoll/io_uring/IOCP。
+- 平台差异收敛在 `pandion-runtime`；`pandion-ingest` 只依赖抽象 trait。
+- 同一套协议/解析/管线测试必须能在 `sim` 后端运行，无需真实网络。
+
+### 4.2 后端矩阵
+
+| 后端 | 平台 | 机制 | 状态 |
+|---|---|---|---|
+| `native` | Linux | Tokio/mio（epoll） | v1 默认 |
+| `native` | Windows | Tokio/mio（IOCP） | v1 默认 |
+| `uring` | Linux | io_uring（独立驱动/线程） | 可选优化，v1 不阻塞 |
+| `sim` | 所有 | 内存 duplex + 确定性调度 | v1 测试必需 |
+| `wasi-http` | `wasm32-wasip2` | `wasi:http/incoming-handler`（`wstd`） | Tier 2 实验 |
+| `wisp` | 浏览器 wasm | WebSocket 代理 TCP/UDP | Tier 2 实验 |
+
+### 4.3 抽象形状（草案）
+
+```rust
+// pandion-runtime：只做 I/O 与调度原语，不含协议/业务。
+pub trait Listener {
+    type Conn: Connection;
+    fn poll_accept(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<Self::Conn>>;
+}
+
+pub trait Connection: AsyncRead + AsyncWrite {
+    fn peer(&self) -> PeerInfo;
+    fn set_limits(&mut self, limits: &ConnLimits) -> io::Result<()>;
+}
+
+pub trait RuntimeBuilder {
+    fn build_core(&self, id: CoreId) -> io::Result<CoreHandle>;
+}
+```
+
+- `native` 后端实现 `Listener`/`Connection`，底层 Tokio net；
+- `sim` 后端实现同一 trait，测试可直接注入字节流、慢消费者、断连；
+- wasm/wisp 若无法提供字节流语义，另设 `HttpRequestHandler` 适配层，不强行套 `Connection`。
+- `pandion-runtime` 是**基础设施 crate**，不得依赖 `pandion-ingest`/`pandion-pipeline`/storage。
+
+### 4.4 平台注意事项
+
+- **Windows**：Tokio/mio 提供 socket IOCP；文件 I/O 不走异步，统一在专用线程用 `std::fs`；路径/换行/信号/控制台处理需 `cfg(windows)` 测试。
+- **Linux**：io_uring 在容器/seccomp 下可能不可用；`native` 必须始终可用，`uring` 失败时回退或启动报错可配置。
+- **wasm/wasip2**：Tokio 1.51 已支持 wasm32-wasip2 网络；但 DuckDB/Turso/DuckLake 不在 wasm 目标内，wasm 只承载 transport/ingest 子集或客户端。
+- **Wisp**：浏览器无法直接开 TCP；Wisp 通过 WebSocket 代理多路 TCP/UDP，仅作为实验性边缘后端，不进入原生路径。
+
+## 5. 通用内存与所有权规则
+
+1. **池化**：每个核/每个阻塞线程有固定 slot 池；请求/批次从本核池借，结束整块 reset。
+2. **原核归还**：池对象带 owner；跨核只移交所有权，处理完通过回收队列归还 owner；大对象不得在非 owner 线程 drop。
+3. **预算**：所有队列/池/缓存先申请 `BudgetLedger` permit；无 permit 即背压。
+4. **有界**：禁止 `unbounded_channel`、无界 `HashMap` 缓存、按请求创建线程、无界任务。
+5. **流式**：查询结果/上传/解压都按块处理，禁止整体 `collect()` 或完整对象拼接。
+6. **allocator**：mimalloc/jemalloc 是辅助层；核心证据是池化 + 原核归还 + 有界队列。
+
+## 6. 禁止模式（review 必查）
+
+- `#[tokio::main]`、`Builder::new_multi_thread()`、`worker_threads > 1`；
+- `tokio::spawn` 承载热路径/大 payload；
+- `spawn_blocking` 承载常驻 writer/query/upload；
+- `block_in_place`；
+- 在 reactor 中调用 DuckDB/Parquet/S3/Turso/大块解压；
+- 用 `Arc<Mutex<Vec<u8>>>` 共享热 buffer；
+- 无界 channel/队列/任务/timer；
+- 在非 owner 线程 `drop` 池化大对象；
+- 无条件 `io_uring`/epoll/Linux 专有调用泄漏到 `pandion-ingest`。
+
+perf-lint/CI 应尽量以规则拦截上述模式；无法静态拦截的，在 code review checklist 与测试中断言。
+
+## 7. 可观测与验证
+
+- 指标：每核队列深度/字节、池使用/等待、任务数、连接数、拒绝数、线程数、allocator live vs RSS。
+- 测试：
+  - `sim` 后端跑协议/背压/断连/慢消费者；
+  - Linux 与 Windows 各跑基础 e2e；
+  - 2 vCPU/1 GiB 下 24h soak（MEM-01）；
+  - 分配探针证明稳态热路径无未计数分配、无跨核大对象释放（MEM-02/MEM-03）。

@@ -13,9 +13,10 @@
 | Crate | 职责 | 依赖方向 |
 |---|---|---|
 | `pandion-core` | 协议无关契约：`Signal`、canonical Arrow schema、batch metadata、内存预算原语（ByteBudget）、错误类型 | 不依赖任何 pandion crate |
+| `pandion-runtime` | 每核 Tokio `current_thread` runtime、I/O 后端 trait（native/sim/uring/wasm）、固定线程与有界通道原语 | `pandion-core`（仅最小类型）+ Tokio/平台库 |
 | `pandion-parse-otlp` | 纯 OTLP protobuf/JSON 解析 → canonical Arrow；有界、无 I/O、无 runtime | `pandion-core` + prost/arrow |
 | `pandion-parse-datadog` | 纯 Datadog HTTP JSON 解析 → canonical Arrow | `pandion-core` + serde/arrow |
-| `pandion-ingest` | HTTP/1 transport、路由、认证钩子、body/解压/分帧、调用 parser；不知道存储 | `pandion-core`, `pandion-parse-*`, `pandion-pipeline`(sink 接口) |
+| `pandion-ingest` | HTTP/1 transport、路由、认证钩子、body/解压/分帧、调用 parser；不知道存储 | `pandion-core`, `pandion-runtime`, `pandion-parse-*`, `pandion-pipeline`(sink 接口) |
 | `pandion-pipeline` | 有界字节队列、批处理/切分、processors、fanout/ack、背压 | `pandion-core` |
 | `pandion-storage` | Parquet 编码、本地/S3 上传、catalog 提交、数据布局 | `pandion-core` |
 | `pandion-query` | 查询引擎封装（DuckDB/替代）、内存限制、结果流式迭代 | `pandion-core`, `pandion-storage`（仅 schema/catalog 契约） |
@@ -26,11 +27,13 @@
 **依赖规则**
 
 - `pandion-core` 保持最底层，不依赖其他 pandion crate、不依赖协议库、不依赖运行时/网络/存储库。
+- `pandion-runtime` 只依赖 Tokio/平台库与 `pandion-core` 的最小类型；不依赖 ingest/pipeline/storage/query；平台专有代码只允许在此 crate。
 - `pandion-parse-*` 只依赖 `pandion-core` + 纯解析库；禁止依赖 transport/storage/query/runtime。
 - `pandion-gateway` 是唯一可同时接触两类数据库的 crate：依赖 `pandion-query`（OLAP）与 Turso（OLTP），不依赖 `pandion-ingest`/`pandion-pipeline`；对 `pandion-storage` 的 schema/catalog 契约经 `pandion-query` 间接使用。上层不得绕过网关直接执行 SQL。
 - 依赖图保持无环；跨层调用通过 `pandion-core` 定义 trait/类型或显式参数，不反向引用上层。
 - parser 协议类型不出 parser crate（`PARSING.md`）。
 - 不在 crate 之间共享全局可变状态；状态由 `pandion-server` 显式注入/装配。
+- 前端 `pandion-web` 不是 Cargo workspace member；只通过 REST 契约与后端交互，构建产物由 `pandion-server` 嵌入。
 
 **Cargo 元数据约定**
 
@@ -45,8 +48,12 @@
 ```bash
 # 在根仓库初始化
 git submodule add git@github.com:pandion-io/pandion-core.git crates/pandion-core
+git submodule add git@github.com:pandion-io/pandion-runtime.git crates/pandion-runtime
 git submodule add git@github.com:pandion-io/pandion-parse-otlp.git crates/pandion-parse-otlp
 # ... 其余 crate
+
+# 前端（独立仓库，不参与 workspace 构建）
+git submodule add git@github.com:pandion-io/pandion-web.git web
 
 # 工具与自有解析器（非 workspace member）
 git submodule add git@github.com:coreseekdev/rust-perf-lint.git tools/rust-perf-lint
@@ -69,19 +76,20 @@ git submodule update --init --recursive
 ```text
 pandion/
 ├── Cargo.toml / Cargo.lock
-├── crates/                      # git submodules（workspace members）
+├── crates/                      # git submodules（workspace members，含 pandion-runtime）
+├── web/                         # git submodule：pandion-web（React/Vite，不参与 Cargo 构建）
 ├── tools/
 │   └── rust-perf-lint/          # submodule：lint/alloc/layout 工具（不参与 workspace 构建）
 ├── vendor/
 │   └── dendro-parse/            # submodule：自有 SQL 解析器（独立 workspace）
 ├── docs/
-├── deploy/                      # 容器/Compose/K8s/Railway 等（后续）
+├── deploy/                      # 容器/Compose/K8s/Railway/Windows 等（后续）
 ├── scripts/
 ├── tests/                       # workspace 级集成/soak/兼容测试（后续）
-└── .github/workflows/           # CI：checkout recursive + cargo fmt/clippy/test/perf-lint
+└── .github/workflows/           # CI：checkout recursive + cargo fmt/clippy/test/perf-lint + Windows 矩阵
 ```
 
-前端（React + Vite + uPlot）沿用/迁移现有 `duckparq/web` 方案：可作为独立目录/仓库或子模块（待定），最终静态资源由 `pandion-server` 提供/嵌入。
+前端（React + Vite + uPlot）位于独立仓库 `pandion-io/pandion-web`，以 `web/` submodule 固定；发布时构建产物静态嵌入 `pandion-server`，开发期可独立 `vite dev` 连接本地 API。
 
 ## 5. 禁止事项
 

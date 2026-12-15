@@ -34,3 +34,9 @@
 [submodule "crates/pandion-gateway"]
 	path = crates/pandion-gateway
 	url = git@github.com:pandion-io/pandion-gateway.git
+[submodule "crates/pandion-runtime"]
+	path = crates/pandion-runtime
+	url = git@github.com:pandion-io/pandion-runtime.git
+[submodule "web"]
+	path = web
+	url = git@github.com:pandion-io/pandion-web.git

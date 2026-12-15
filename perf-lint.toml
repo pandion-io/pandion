@@ -10,6 +10,7 @@ strict = [
     "crates/pandion-gateway",
 ]
 relaxed = [
+    "crates/pandion-runtime",
     "crates/pandion-ingest",
     "crates/pandion-storage",
     "crates/pandion-query",
@@ -28,6 +29,7 @@ strict_packages = [
     "pandion-gateway",
 ]
 relaxed_packages = [
+    "pandion-runtime",
     "pandion-ingest",
     "pandion-storage",
     "pandion-query",
