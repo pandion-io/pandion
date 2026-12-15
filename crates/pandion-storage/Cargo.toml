@@ -1,8 +1,0 @@
-[package]
-name = "pandion-storage"
-version = "0.1.0"
-edition = "2024"
-license = "MIT OR Apache-2.0"
-description = "Streaming Parquet writer, S3/local object upload, and catalog committer for pandion"
-
-[dependencies]

@@ -1,0 +1,27 @@
+[submodule "crates/pandion-core"]
+	path = crates/pandion-core
+	url = git@github.com:pandion-io/pandion-core.git
+[submodule "crates/pandion-ingest"]
+	path = crates/pandion-ingest
+	url = git@github.com:pandion-io/pandion-ingest.git
+[submodule "crates/pandion-mcp"]
+	path = crates/pandion-mcp
+	url = git@github.com:pandion-io/pandion-mcp.git
+[submodule "crates/pandion-parse-datadog"]
+	path = crates/pandion-parse-datadog
+	url = git@github.com:pandion-io/pandion-parse-datadog.git
+[submodule "crates/pandion-parse-otlp"]
+	path = crates/pandion-parse-otlp
+	url = git@github.com:pandion-io/pandion-parse-otlp.git
+[submodule "crates/pandion-pipeline"]
+	path = crates/pandion-pipeline
+	url = git@github.com:pandion-io/pandion-pipeline.git
+[submodule "crates/pandion-query"]
+	path = crates/pandion-query
+	url = git@github.com:pandion-io/pandion-query.git
+[submodule "crates/pandion-server"]
+	path = crates/pandion-server
+	url = git@github.com:pandion-io/pandion-server.git
+[submodule "crates/pandion-storage"]
+	path = crates/pandion-storage
+	url = git@github.com:pandion-io/pandion-storage.git
