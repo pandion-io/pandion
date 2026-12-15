@@ -1,0 +1,10 @@
+{
+  "repo": "../duckparq",
+  "commit": "4e093cb54b367e5c8c5c1f7270f6de5196813813",
+  "binary": "/tmp/opencode/duckparq-baseline",
+  "binary_bytes": 132686264,
+  "binary_sha256": "c3b72882def44d4ed64f39c94bb6bd72f9127805376bac3c6f2e4b42d6b96808",
+  "go_version": "go1.27.4",
+  "frozen_at": "2026-12-15T12:45:39Z",
+  "note": "Frozen as differential oracle and performance baseline; do not rebuild with different flags without recording reason in ARCH-TODO."
+}

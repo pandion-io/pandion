@@ -1,0 +1,31 @@
+[package]
+name = "pandion-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+pandion-core = { path = "../crates/pandion-core" }
+pandion-parse-otlp = { path = "../crates/pandion-parse-otlp" }
+pandion-parse-datadog = { path = "../crates/pandion-parse-datadog" }
+
+[[bin]]
+name = "otlp"
+path = "fuzz_targets/otlp.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "datadog"
+path = "fuzz_targets/datadog.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

@@ -67,14 +67,14 @@
   - 交付：schema 定义 + 版本常量 + 兼容/迁移 ADR + golden fixtures + 与 OTLP 字段映射表。
   - 门槛：OTLP protobuf/JSON 全字段覆盖；DuckDB/Parquet 往返无损；版本变更流程明确。
   - 验收：COR-01、COMPAT-01。
-  - 状态：**Open**（M2）
+  - 状态：**Open**（schema v1 已落地于 `pandion-core::schema` 并由 OTLP/Datadog parser 使用；golden fixtures/跨存储往返验证待后续）
 
 - [ ] **A-PARSE1 Parser 边界与资源上限**（`PARSING.md`）
   - 背景：parser 必须纯同步、无 I/O、无 runtime、有界、不 panic；协议类型不得越界。
   - 决策：`parse(&[u8], &mut BatchBudget) -> Result<CanonicalBatch, ParseError>`（或流式 decoder）；输入/嵌套/属性/批大小上限；错误带 offset。
   - 门槛：fuzz 24h；压缩炸弹/超长/深嵌套拒绝；与 transport 解耦测试。
   - 验收：REL-04、F-01。
-  - 状态：**Open**（契约已在骨架中声明）
+  - 状态：**Open**（契约已实现：纯同步 parser、limits、错误 offset、fuzz targets 与畸形语料；24h fuzz 运行待 nightly）
 
 - [x] **A-OTLP1 OTLP/HTTP 优先**（`IPC.md`）
   - 决策：第一阶段以 OTLP/HTTP（protobuf/JSON，4318）+ Datadog HTTP 为主；服务端只用 `prost` 消息类型，不用 `opentelemetry-otlp`（客户端 exporter）。

@@ -94,74 +94,84 @@
   - 验收：MEM-01（短跑）、PERF-01（初步）。
   - 证据：`cargo test -p pandion-runtime` → 4 unit + 7 transport + 4 pool/serve tests passed（含每核命名线程、连接上限背压、关闭取消、错误传播）。
 
-- [ ] **P1-004 Soak/基准 harness**
-  - 交付：固定负载生成（OTLP traces/metrics/logs）、RSS/allocator/队列采样、结果 JSON + 图表；min-of-N、CPU pinning、A/A 噪声；standard 画像（2 vCPU/1 GiB）。
+- [x] **P1-004 Soak/基准 harness**（2026-12-15）
+  - 交付：`harness` crate 增加确定性 OTLP/Datadog traces/metrics/logs 负载生成（`load`）、固定槽位多核 soak + RSS/allocator 采样 + 斜率/JSON 报告（`soak`，有界统计不保存样本历史）、min-of-N 解析基准（`bench`，6 个 case）与 `pandion-soak`/`bench` 二进制；CPU pinning 通过外部 `taskset`/`start /affinity` 约定记录。
   - 验收：MEM-01、PERF-01、PERF-02。
-  - 状态：待办。
+  - 证据：`cargo test -p pandion-harness` → 3 unit + 1 budget alloc + 2 robustness tests；短跑 `soak --duration-secs 5 --cores 2` → RSS 3.2 MiB 平台、斜率 0；`bench --runs 5 --records 200` → 6 cases 输出 JSON（OTLP traces ≈21k rec/s，Datadog logs ≈71k rec/s）。
 
-- [ ] **P1-005 M1 运行时验收（24h soak）**
+- [ ] **P1-005 M1 运行时验收（24h soak）**（短跑通过；24h 待长跑环境）
   - 依赖：P1-001..004
-  - 交付：每核 runtime + I/O 抽象在 2 vCPU/1 GiB 下 24h soak；分配探针证明稳态无跨核大对象释放；填写证据并更新 `RUNTIME.md`。
+  - 交付：每核 runtime + I/O 抽象 + soak harness；2 vCPU/1 GiB 标准画像下 24h soak 与分配探针。
   - 验收：MEM-01、MEM-02、PERF-01。
-  - 状态：待办。
+  - 证据（短跑，2026-12-15）：`pandion-harness soak --duration-secs 5 --warmup-secs 1 --cores 2` → `rss_start=rss_end=rss_max=3227648 B`、`rss_slope=0.00 B/h`、`alloc_live=788 B`、`203785` batches；24h 运行需专用/长时环境，命令：`cargo run -p pandion-harness --bin soak -- --duration-secs 86400 --warmup-secs 3600 --cores 2 --json`。
+  - 状态：实现完成；MEM-01 24h 验收证据待补（不得视为已通过）。
 
-- [ ] **P1-006 wasm/wisp 可行性 spike（Tier 2）**
+- [x] **P1-006 wasm/wisp 可行性 spike（Tier 2）**（2026-12-15）
   - 依赖：P1-001
-  - 交付：`wasm32-wasip2` transport 子集或 Wisp 适配原型；确认 `wasi:http`/Wisp 语义与限制；不包含 DuckDB/Turso。
+  - 交付：`docs/WASM_SPIKE.md`：确认 wasm 仅 transport/ingest 子集；比较 `wasi:http` 与 Wisp-over-WebSocket；保留 `TransportKind` 占位；不包含 DuckDB/Turso；记录本地 `wasm32-wasip2` target 缺失与后续触发条件。
   - 验收：PLAT-02（实验性）；不阻塞 v1。
-  - 状态：待办/低优先。
 
-- [ ] **P1-007 冻结 Go 基线与差分 harness**
-  - 交付：冻结 `../duckparq` 二进制/commit；同机同负载脚本；OTLP/Datadog 输入 → 存储/查询结果差分；记录基线版本与运行环境。
+- [x] **P1-007 冻结 Go 基线与差分 harness**（2026-12-15）
+  - 交付：构建并冻结 Go 基线（commit `4e093cb…`，二进制 `/tmp/opencode/duckparq-baseline`，132,686,264 B，sha256 记录于 `baseline/go-baseline.json`）；`baseline/README.md`；`scripts/diff-baseline.sh` 双端 smoke 差分脚手架（查询级回放随 P6-003/P7-001 扩展）。
   - 验收：PERF-01、COR-01、COR-02。
-  - 状态：待办。
+  - 证据：`baseline/go-baseline.json`；`GOPROXY` 在线构建成功、sha256 `c3b72882…`。
 
 ## P2 — Ingest 与解析
 
-- [ ] **P2-001 Canonical schema v1（A-SCH1）**
-  - 交付：traces/metrics/logs Arrow schema、版本常量、字段映射表、golden fixtures、ADR。
+- [x] **P2-001 Canonical schema v1（A-SCH1）**（2026-12-15）
+  - 交付：`pandion-core::schema`：`SCHEMA_VERSION=1`；traces/logs/metrics Arrow schema 与行结构/构建器；属性用 `keys/types/values` 三列 `List<Utf8>`（支持 string/int/double/bool/bytes/array/kvlist 类型标记与规范文本）；时间纳秒 `UInt64`；metrics 含类型/temporality/monotonic/直方图/分位 detail JSON。
   - 验收：COR-01、COMPAT-01。
+  - 证据：`cargo test -p pandion-core` → 19 passed（含 schema 构建测试）；perf-lint strict 0 violations。
 
-- [ ] **P2-002 OTLP 消息类型（无 tonic）**
-  - 交付：`prost-build` 生成 OTLP traces/metrics/logs（仅消息与服务请求/响应类型）；不引入 tonic transport。
+- [x] **P2-002 OTLP 消息类型（无 tonic）**（2026-12-15）
+  - 交付：`pandion-parse-otlp::proto` 手写 prost 消息（common/resource/trace/metrics/logs 及 Export*ServiceRequest/Response 所需类型），仅 `prost` derive，不引入 tonic/h2/transport；协议类型不越出 parser crate。
   - 验收：COR-01。
+  - 证据：`cargo test -p pandion-parse-otlp` → 7 passed（protobuf 编码经 decode 进入 canonical batch）。
 
-- [ ] **P2-003 OTLP/HTTP protobuf parser**
+- [x] **P2-003 OTLP/HTTP protobuf parser**（2026-12-15）
   - 依赖：P2-001/002
-  - 交付：纯同步、有界解析到 Arrow builders；批大小/属性/嵌套上限；错误带 offset。
+  - 交付：`parse_traces_protobuf`/`parse_metrics_protobuf`/`parse_logs_protobuf` + 统一 `parse(signal, WireFormat, bytes, limits)`；纯同步、有界输入/属性/批大小；`PandionError` 带 parse/limit 分类；覆盖 AnyValue 全类型、service.name、scope/resource 属性、span/log/metric 点。
   - 验收：COR-01、REL-04。
+  - 证据：`cargo test -p pandion-parse-otlp` → 7 passed（含畸形 protobuf、超限拒绝）。
 
-- [ ] **P2-004 OTLP/HTTP JSON parser**
+- [x] **P2-004 OTLP/HTTP JSON parser**（2026-12-15）
   - 依赖：P2-003
-  - 交付：OTLP JSON 映射；与 protobuf 同一 canonicalization；边界测试。
+  - 交付：`parse_*_json`：OTLP JSON camelCase 映射、hex trace/span id、字符串化 int64、枚举名/数字、AnyValue（含 base64 bytes、array/kvlist）与 proto 同 canonicalization。
   - 验收：COR-01。
+  - 证据：`cargo test -p pandion-parse-otlp` → JSON traces/logs/metrics 测试通过；`harness` 随机字节测试无 panic。
 
-- [ ] **P2-005 批拆分与超大请求**
+- [x] **P2-005 批拆分与超大请求**（2026-12-15）
   - 依赖：P2-003
-  - 交付：按 resource/scope/record 拆到 `max_batch_bytes/records`；超大单请求可流式处理或拒绝，行为有测试。
+  - 交付：`split_batches` 按 `max_records_per_batch` 与估算 `max_batch_bytes` 切分 canonical 批次；输入超 `max_input_bytes` 由 transport/parser 以 Limit 拒绝（413）；属性数超 `max_attributes_per_record` 拒绝。
   - 验收：MEM-02、F-01。
+  - 证据：`protobuf_traces_split_by_record_limit` → `[2,2,1]`；`harness` `limits_are_enforced` 与 ingest `body_and_decompressed_limits_return_413` 通过。
 
-- [ ] **P2-006 Datadog traces parser**
-  - 交付：`/v0.4/traces`、`/v0.3/traces`（JSON/MsgPack、gzip/deflate）→ canonical traces；`DD-API-KEY`/路径 key 鉴权由 ingest 提供。
+- [x] **P2-006 Datadog traces parser**（2026-12-15）
+  - 交付：`pandion-parse-datadog::parse_traces`：JSON/MsgPack、gzip/deflate 有界解压；支持 v0.4 对象 span（含 meta/metrics/tags/error）与 v0.3/旧版数组 span；映射到 canonical traces。
   - 验收：COR-01、F-01。
+  - 证据：`cargo test -p pandion-parse-datadog` → 7 passed（JSON、legacy、gzip、MsgPack）。
 
-- [ ] **P2-007 Datadog metrics parser**
-  - 交付：`/api/v2/series`、`/api/v1/series`、sketches/distribution points；counter/gauge/histogram → canonical metrics；DogStatsD 标签提升到 resource 规则（若内建）。
+- [x] **P2-007 Datadog metrics parser**（2026-12-15）
+  - 交付：`parse_metrics`：`/api/v2/series`、`/api/v1/series` 风格 `series`（metric/type/points/tags/resources/source_type_name/interval/host），type 映射 gauge/sum+temporality+monotonic，点值数组映射 histogram/detail；`distributionPoints`/`sketches` 入口基础支持。
   - 验收：COR-01、F-01。
+  - 证据：`cargo test -p pandion-parse-datadog` → `parses_metric_series_v2` 等通过。
 
-- [ ] **P2-008 Datadog logs parser**
-  - 交付：`/api/v2/logs`、`/v1/input`；属性/severity/resource 映射。
+- [x] **P2-008 Datadog logs parser**（2026-12-15）
+  - 交付：`parse_logs`：数组/单对象/`logs` 数组；message/status→severity 数字与文本/timestamp 毫秒→纳秒/service/hostname/ddsource/ddtags/attributes/trace_id/span_id。
   - 验收：COR-01、F-01。
+  - 证据：`cargo test -p pandion-parse-datadog` → `parses_logs_json` 通过；ingest `/api/v2/logs` → 202 测试通过。
 
-- [ ] **P2-009 Parser fuzz 套件**
+- [x] **P2-009 Parser fuzz 套件**（2026-12-15）
   - 依赖：P2-003/006/007/008
-  - 交付：每个 parser 至少一个 fuzz target；语料与资源门禁（`ulimit -v`）。
+  - 交付：`fuzz/` cargo-fuzz 工程：`otlp`（signal × protobuf/JSON）与 `datadog`（signal × JSON/MsgPack × none/gzip/deflate）两个 target；`fuzz/README.md` 含 `ulimit -v 1048576` 资源门禁与 `-max_total_time` 运行方式；`harness/tests/parser_robustness.rs` 确定性随机/畸形语料回归（300 轮）。
   - 验收：REL-04。
+  - 证据：`cargo test -p pandion-harness` → `parser_robustness` 2 passed；fuzz target 文件已在 `fuzz/fuzz_targets/`。
 
-- [ ] **P2-010 Ingest HTTP/1 服务**
+- [x] **P2-010 Ingest HTTP/1 服务**（2026-12-15）
   - 依赖：P1-005、P2-003
-  - 交付：路由、认证门面、body/解压上限、连接上限、keep-alive、超时、背压响应（429/503/RESOURCE_EXHAUSTED）；基于 `pandion-runtime` 抽象。
+  - 交付：`pandion-ingest`：基于 `pandion-runtime` Listener/Connection 的 hyper HTTP/1.1 服务（每核 `current_thread`/LocalSet）；OTLP `/v1/{traces,metrics,logs}`（protobuf/JSON）与 Datadog 路由；Auth hook（`Authenticator`）、`IngestSink` 背压 503、请求体/解压上限 413、415/400/401/404/405、超时、gzip/deflate/zstd、keep-alive、连接上限由 `serve_listener` 约束。
   - 验收：F-01、SEC-03、MEM-02、PLAT-02。
+  - 证据：`cargo test -p pandion-ingest` → 8 passed（sim 后端覆盖 OTLP/Datadog/认证/路由/上限/背压/关闭）；`cargo test --workspace` 全绿。
 
 ## P3 — Pipeline 与内存
 

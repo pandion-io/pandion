@@ -4,10 +4,13 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 publish = false
-description = "Workspace-level integration harness for Pandion (alloc probes, soak, differential tests)"
+description = "Workspace-level integration harness for Pandion (alloc probes, load gen, soak, bench)"
 
-[dev-dependencies]
+[dependencies]
 pandion-core = { version = "0.1.0", path = "../crates/pandion-core" }
-# The counting allocator ships with the perf-lint tool submodule; it is a
-# dev-only dependency and never part of the server binary.
+pandion-runtime = { version = "0.1.0", path = "../crates/pandion-runtime" }
+pandion-parse-otlp = { version = "0.1.0", path = "../crates/pandion-parse-otlp" }
+pandion-parse-datadog = { version = "0.1.0", path = "../crates/pandion-parse-datadog" }
+# Counting allocator from the pinned perf-lint tool checkout (dev-only harness).
 alloc-probe = { version = "0.1.0", path = "../tools/rust-perf-lint/crates/alloc-probe" }
+tokio = { version = "1.53", default-features = false, features = ["rt", "time", "macros"] }

@@ -1,7 +1,11 @@
-//! Workspace-level test harness crate.
+//! Workspace-level test harness for Pandion.
 //!
-//! It owns integration tests that need to link several Pandion crates plus
-//! dev-only tooling from `tools/rust-perf-lint` (allocation probes, layout
-//! guards). It is not shipped and not published.
+//! Owns integration tooling that must not ship in the server binary:
+//! allocation probes, deterministic OTLP/Datadog load generation, soak
+//! sampling, and parse benchmarks.
 
 #![forbid(unsafe_code)]
+
+pub mod bench;
+pub mod load;
+pub mod soak;

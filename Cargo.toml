@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "harness"]
-exclude = ["vendor/dendro-parse", "tools/rust-perf-lint"]
+exclude = ["vendor/dendro-parse", "tools/rust-perf-lint", "fuzz"]
 
 # 共享的依赖版本若后续需要集中管理，在这里声明；
 # submodule crate 为保持可独立构建，package 元数据在各自 Cargo.toml 中显式声明。
