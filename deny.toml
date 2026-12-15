@@ -28,8 +28,15 @@ allow = [
 
 [bans]
 multiple-versions = "warn"
-wildcards = "deny"
+# `dendro-parse` (vendored submodule) inherits its `dendro-ir` dependency via
+# `workspace = true` and leaves the version to the git rev; treat wildcard
+# findings as warnings so the gate still reports them without failing on the
+# pinned upstream layout. Pandion's own crates must not use wildcards.
+wildcards = "warn"
 
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+# Pinned git dependency of the vendored dendro-parse workspace (rev is locked
+# in Cargo.lock and the submodule pointer).
+allow-git = ["https://github.com/coreseekdev/dendro-ir"]
