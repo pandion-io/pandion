@@ -32,7 +32,7 @@
 
 8. **crate 远端与命名空间**
    - GitHub org `pandion` 已存在（https://github.com/pandion），`pandion-labs` 也存在；`pandion-rs`、`pandiondev`、`pandion-io` 等命名空间目前空闲（2026-12 查询）。
-   - 建议：项目名保持 **Pandion**，GitHub org 使用 **`pandion-rs`**（Rust 生态惯例），crate 仓库为 `pandion-rs/pandion-core` 等；备选 `pandiondev`、`pandion-io`。
+   - **已定**：项目名保持 **Pandion**，GitHub org 使用 **`pandion-io`**，crate 仓库为 `pandion-io/pandion-core` 等。
    - 各 crate 仓库是否公开、submodule URL 形式（SSH/HTTPS）待定；确认后按 `WORKSPACE.md` 转换为真正的 git submodule。
    - 根仓库已在本地初始化并提交（分支 `main`），远端尚未创建。
 

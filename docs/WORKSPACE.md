@@ -38,12 +38,12 @@
 
 ## 3. Submodule 工作流
 
-远端仓库建好后（示例组织名/URL 待定）：
+远端仓库建好后（组织名为 `pandion-io`，SSH/HTTPS URL 形式待定）：
 
 ```bash
 # 在根仓库初始化
-git submodule add <remote>/pandion-core.git crates/pandion-core
-git submodule add <remote>/pandion-parse-otlp.git crates/pandion-parse-otlp
+git submodule add git@github.com:pandion-io/pandion-core.git crates/pandion-core
+git submodule add git@github.com:pandion-io/pandion-parse-otlp.git crates/pandion-parse-otlp
 # ... 其余 crate
 
 # 克隆包含 crate 源码
