@@ -198,10 +198,11 @@
   - 验收：SEC-02。
   - 证据：`cargo test -p pandion-gateway` → 10 passed；perf-lint strict 0 violations。
 
-- [ ] **P4-002 分类规则 v1（A-GW2）**
+- [x] **P4-002 分类规则 v1（A-GW2）**（2026-12-15）
   - 依赖：P4-001
-  - 交付：语句类型/目标表/形状特征/置信度/reasons/warnings；Mixed 拒绝并给拆分建议。
+  - 交付：元数据表/遥测表清单；语句类型/目标表/形状特征（聚合、GROUP BY、ORDER BY、LIMIT、JOIN、子查询、窗口、时间过滤）/置信度/reasons/warnings；Metadata→OLTP，Telemetry 读→OLAP（按形状调置信度并给扫描警告）；Mixed 拒绝并给拆分建议；未知表/无表/遥测写/遥测 DDL/ATTACH/DETACH/事务/多语句拒绝；PRAGMA/维护语句路由 OLTP 并带低置信度或管理员警告。
   - 验收：SEC-02。
+  - 证据：`cargo test -p pandion-gateway` → 26 passed（parse 11 + classify 15）；perf-lint strict 0 violations。
 
 - [ ] **P4-003 Turso 适配层（A-DB1）**
   - 交付：仅 `turso_core` + 固定 metadata 线程；版本固定；错误/事务/超时封装；单写者；Windows 文件 I/O 验证。

@@ -130,7 +130,7 @@
   - 交付：规则 v1（语句类型、目标表、形状特征、置信度），`Classification` 输出 reasons/warnings；`POST /api/v1/query/classify` 建议 API。
   - 门槛：黄金语料（每类 ≥20 条）分类准确；低置信度必须给建议而非误路由；交叉查询拒绝并给拆分建议。
   - 验收：SEC-02。
-  - 状态：**Open**
+  - 状态：**Open**（规则 v1 已在 `pandion-gateway` 实现并通过单测；黄金语料与建议 API 见 P4-006/P4-007）
 
 - [ ] **A-GW3 跨存储组合查询**
   - 背景：不允许跨库 JOIN；但 UI 可能需要“元数据过滤 + 遥测查询”。
