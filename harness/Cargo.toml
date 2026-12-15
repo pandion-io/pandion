@@ -7,7 +7,7 @@ publish = false
 description = "Workspace-level integration harness for Pandion (alloc probes, soak, differential tests)"
 
 [dev-dependencies]
-pandion-core = { path = "../crates/pandion-core" }
+pandion-core = { version = "0.1.0", path = "../crates/pandion-core" }
 # The counting allocator ships with the perf-lint tool submodule; it is a
 # dev-only dependency and never part of the server binary.
-alloc-probe = { path = "../tools/rust-perf-lint/crates/alloc-probe" }
+alloc-probe = { version = "0.1.0", path = "../tools/rust-perf-lint/crates/alloc-probe" }
