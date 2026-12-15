@@ -30,7 +30,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Format
-        run: cargo fmt --all -- --check
+        run: |
+          # Workspace members only: --all would also format the pinned
+          # perf-lint tool checkout (a path dependency of the harness).
+          for manifest in crates/*/Cargo.toml harness/Cargo.toml; do
+            cargo fmt --manifest-path "$manifest" -- --check
+          done
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings

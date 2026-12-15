@@ -47,13 +47,15 @@
   - 验收：QUAL-01、QUAL-04、PLAT-01。
   - 状态：workflow、`deny.toml` 与 `scripts/check.sh` 已完成；本地 fmt/clippy/test、`x86_64-pc-windows-gnu` 交叉 check 通过；cargo-deny 与远端 CI 运行待验证。
 
-- [ ] **P0-008 错误分类与配置 schema 骨架**
-  - 交付：`pandion-core` 统一错误分类（parse/limit/auth/route/internal）、配置类型与范围校验（`PANDION_*`）；`pandion-server` 最小 CLI/env 解析。
+- [x] **P0-008 错误分类与配置 schema 骨架**（2026-12-15）
+  - 交付：`pandion-core` 统一错误分类（parse/limit/auth/route/internal，稳定 code + 可选 offset）、`Limits` 与硬上限/画像校验；`pandion-server` 的 `PANDION_*` 环境变量与最小 CLI（`--listen/--data-dir/--memory-profile/--log`，help/version）。
   - 验收：SEC-03、DOC-02。
+  - 证据：`cargo test -p pandion-core`（17 passed）、`cargo test -p pandion-server`（8 passed）；`pandion-server --help` 输出正确。
 
-- [ ] **P0-009 分配探针与预算账本测试工具**
-  - 交付：counting allocator（或 `alloc-probe`）测试辅助；`BudgetLedger` RAII permit；standard/small 画像常量；loom/单测。
+- [x] **P0-009 分配探针与预算账本测试工具**（2026-12-15）
+  - 交付：`ByteBudget` + RAII `BudgetPermit`（shrink/自动归还）；按阶段分区的 `BudgetLedger`；`MemoryProfile`（standard/small）常量；根级 `harness` 测试 crate，使用 `tools/rust-perf-lint` 的 `alloc-probe` 计数分配器断言预算路径零分配、零泄漏。
   - 验收：MEM-03、MEM-04。
+  - 证据：`cargo test -p pandion-harness` → `budget_operations_do_not_allocate ... ok`；`cargo test -p pandion-core` → 17 passed。
 
 - [x] **P0-010 设计决策落账 v1**（2026-12-15）
   - 交付：`ARCH-TODO.md` 记录 A-RT1（C）、A-IO1、A-MEM1、A-PLAT1、A-SIZE1、A-COMPAT1/2、A-OTLP2、A-UI1、A-QRY1 wasm 结论；同步 GOAL/ARCHITECTURE/RUNTIME/MEMORY/STORAGE/ACCEPTANCE/OPEN_QUESTIONS/WORKSPACE/AGENTS/README。

@@ -4,7 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "==> cargo fmt"
-cargo fmt --all -- --check
+# Format workspace members only. `cargo fmt --all` would also format local path
+# dependencies (the pinned perf-lint tool checkout), which must stay untouched.
+for manifest in crates/*/Cargo.toml harness/Cargo.toml; do
+  cargo fmt --manifest-path "$manifest" -- --check
+done
 
 echo "==> cargo clippy"
 cargo clippy --workspace --all-targets -- -D warnings

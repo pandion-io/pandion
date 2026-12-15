@@ -18,7 +18,8 @@ relaxed = [
     "crates/pandion-mcp",
 ]
 # Deliberately outside the gate (must list everything not strict/relaxed).
-excluded = []
+# `harness` is a dev-only integration-test crate; it is not shipped.
+excluded = ["harness"]
 
 [clippy]
 strict_packages = [

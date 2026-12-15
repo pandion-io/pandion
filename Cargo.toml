@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "harness"]
 exclude = []
 
 # 共享的依赖版本若后续需要集中管理，在这里声明；

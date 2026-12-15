@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "alloc-probe"
+version = "0.1.0"
+
+[[package]]
 name = "bytes"
 version = "1.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -32,6 +36,14 @@ version = "0.1.0"
 [[package]]
 name = "pandion-gateway"
 version = "0.1.0"
+
+[[package]]
+name = "pandion-harness"
+version = "0.1.0"
+dependencies = [
+ "alloc-probe",
+ "pandion-core",
+]
 
 [[package]]
 name = "pandion-ingest"
@@ -68,6 +80,9 @@ dependencies = [
 [[package]]
 name = "pandion-server"
 version = "0.1.0"
+dependencies = [
+ "pandion-core",
+]
 
 [[package]]
 name = "pandion-storage"
