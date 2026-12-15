@@ -605,6 +605,11 @@ dependencies = [
 [[package]]
 name = "pandion-pipeline"
 version = "0.1.0"
+dependencies = [
+ "arrow-array",
+ "arrow-schema",
+ "pandion-core",
+]
 
 [[package]]
 name = "pandion-query"

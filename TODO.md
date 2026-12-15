@@ -175,30 +175,36 @@
 
 ## P3 — Pipeline 与内存
 
-- [ ] **P3-001 有界字节预算队列**
+- [x] **P3-001 有界字节预算队列**（2026-12-15）
   - 依赖：P0-009
-  - 交付：固定容量、按字节记账、背压、指标；无 unbounded 变体。
+  - 交付：`BoundedQueue`（固定条数+字节上限、`try_push`/`try_pop`/`pop_blocking`、关闭唤醒、`QueueMetrics`/快照：pushed/popped/rejected/peak_bytes/current）；无 unbounded 变体；超限返回 `PushError::Full`。
   - 验收：MEM-02。
+  - 证据：`cargo test -p pandion-pipeline` → 15 passed（含 item 上限、字节上限、关闭唤醒、阻塞 pop 测试）；perf-lint strict 0 violations。
 
-- [ ] **P3-002 每信号 pipeline worker**
-  - 交付：traces/metrics/logs 独立 worker；从队列取批、处理、交给下一阶段；结构化关闭。
+- [x] **P3-002 每信号 pipeline worker**（2026-12-15）
+  - 交付：`Pipeline` 每信号独立队列；`run_workers` 在 `std::thread::scope` 内按 `signal × workers_per_signal` 启动固定 OS 线程，创建独立 handler，从队列取批处理并交给下一阶段；`close()` 排空后结构化退出；统计 processed/errors/panics。
   - 验收：MEM-01。
+  - 证据：`cargo test -p pandion-pipeline` → `workers_process_signals_until_closed`、`handler_errors_are_counted` 通过。
 
-- [ ] **P3-003 `NestedBatch` 与切分**
-  - 交付：按 record/字节切分；单批过大按 scope/record 拆分；flush 定时/强制。
+- [x] **P3-003 `NestedBatch` 与切分**（2026-12-15）
+  - 交付：`split_batch`/`NestedBatch` 按 record 与估算字节上限切分（Arrow `RecordBatch::slice` 零拷贝）；`FlushPolicy::should_flush(records, bytes, age_secs)` 提供定时/强制 flush 阈值判断；空批不产生 chunk。
   - 验收：MEM-02、F-01。
+  - 证据：`cargo test -p pandion-pipeline` → `splits_by_records_preserving_rows`（[3,3,3,1]）、`splits_by_byte_budget`、`empty_batch_produces_no_chunks`、`flush_policy_triggers_on_any_threshold` 通过。
 
-- [ ] **P3-004 Processors v1**
-  - 交付：批内属性 interning、过滤、服务标签提取、指标聚合（有界基数）。
+- [x] **P3-004 Processors v1**（2026-12-15）
+  - 交付：`Processors`（拆分、service_name 列提取服务标签、对 `attr_keys/resource_attr_keys/scope_attr_keys` 做有界 `AttributeInterner` 并统计命中/丢弃）；独立有界 `ServiceTags`、`MetricAggregator`（按 key 聚合 count/sum，超过基数上限丢弃并计数）；`ProcessStats` 输出观测值。
   - 验收：MEM-03、F-02。
+  - 证据：`cargo test -p pandion-pipeline` → `interner_is_bounded_and_counts_hits`、`service_tags_and_metric_series_are_bounded`、`processors_split_and_extract_service_tags` 通过。
 
-- [ ] **P3-005 Fanout 与引用计数 ACK**
-  - 交付：多出口、ACK/NACK、源端确认；背压联动。
+- [x] **P3-005 Fanout 与引用计数 ACK**（2026-12-15）
+  - 交付：`Fanout<F>` 固定输出列表，逐输出 `Result<(), Backpressure>`；`Ack` 以原子计数统计 acked/nacked/remaining/complete；`FanoutReport` 汇总成功/失败并仅在所有目标应答后 `complete=true`；输出失败计入 NACK（尚未接入上游源端重试，保留接口）。
   - 验收：REL-02。
+  - 证据：`cargo test -p pandion-pipeline` → `ack_completes_only_after_all_targets_answer`、`fanout_reports_deliveries_and_failures` 通过。
 
-- [ ] **P3-006 过载策略与指标**
-  - 交付：拒绝、spool（可选）、可观测；过载/恢复测试。
+- [x] **P3-006 过载策略与指标**（2026-12-15）
+  - 交付：满队列/关闭队列拒绝返回 `Backpressure`（入口映射 503/429）；`PipelineSnapshot` 聚合 accepted/rejected_full/rejected_closed/processed/handler_errors 与三队列快照；可选磁盘 spool 本版不做（明确 Reject 策略）；过载后消费释放容量可恢复提交。
   - 验收：REL-02、MEM-01。
+  - 证据：`cargo test -p pandion-pipeline` → `overload_rejects_then_recovers`（满载拒绝计数=1，消费后再次提交成功，processed=2）通过。
 
 ## P4 — Gateway、Turso 与数据访问
 
