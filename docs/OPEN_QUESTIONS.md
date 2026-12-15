@@ -31,8 +31,10 @@
    - 保留 SQLite（`rusqlite` 同步 bundled） vs 纯 Rust `redb`；需兼容现有 auth/settings schema 或迁移方案。
 
 8. **crate 远端与命名空间**
-   - 各 crate 仓库地址/组织名、是否公开、submodule URL 形式；确认后按 `WORKSPACE.md` 转换为真正的 git submodule。
-   - 根仓库暂未提交初始 git commit；待确认是否在本环境 `git init` 并提交。
+   - GitHub org `pandion` 已存在（https://github.com/pandion），`pandion-labs` 也存在；`pandion-rs`、`pandiondev`、`pandion-io` 等命名空间目前空闲（2026-12 查询）。
+   - 建议：项目名保持 **Pandion**，GitHub org 使用 **`pandion-rs`**（Rust 生态惯例），crate 仓库为 `pandion-rs/pandion-core` 等；备选 `pandiondev`、`pandion-io`。
+   - 各 crate 仓库是否公开、submodule URL 形式（SSH/HTTPS）待定；确认后按 `WORKSPACE.md` 转换为真正的 git submodule。
+   - 根仓库已在本地初始化并提交（分支 `main`），远端尚未创建。
 
 9. **前端与部署**
    - React/Vite/uPlot 前端保留在独立仓库/子模块/根目录？静态资源嵌入方式？
