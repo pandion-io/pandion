@@ -13,5 +13,6 @@ pandion-ingest = { path = "crates/pandion-ingest" }
 pandion-pipeline = { path = "crates/pandion-pipeline" }
 pandion-storage = { path = "crates/pandion-storage" }
 pandion-query = { path = "crates/pandion-query" }
+pandion-gateway = { path = "crates/pandion-gateway" }
 pandion-server = { path = "crates/pandion-server" }
 pandion-mcp = { path = "crates/pandion-mcp" }

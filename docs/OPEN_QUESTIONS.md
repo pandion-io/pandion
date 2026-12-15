@@ -27,18 +27,24 @@
    - 严格无 Tokio：`aws-sigv4` + `ureq`/`rustls` 阻塞上传，或自写 S3 REST multipart；
    - 允许 Tokio 时再评估 `object_store`。
 
-7. **元数据存储**
-   - 保留 SQLite（`rusqlite` 同步 bundled） vs 纯 Rust `redb`；需兼容现有 auth/settings schema 或迁移方案。
+7. **元数据存储（已定）**
+   - 采用 **Turso**（`tursodatabase/turso`，Rust 重写、SQLite 兼容、MIT）替代 SQLite；优先 `turso_core`（无 Tokio）+ 固定 metadata 线程，`turso` 高层 crate 的 Tokio 依赖不得进 reactor。
+   - 待验证：现有 `duckparq_auth.db` 直接打开/迁移、事务/并发行为、已知限制（无 savepoints/triggers/views 等）对 schema 的影响 → COMPAT-02。
 
-8. **crate 远端与命名空间**
+8. **SQL 网关与 `dendro-parse`**
+   - 所有 SQL 经 `pandion-gateway`：`dendro-parse` 解析（当前 pg/mysql/sqlite 文法，**无 DuckDB 文法**）→ 语句类型/目标表/形状分类 → OLTP(Turso) / OLAP(DuckDB) / Reject。
+   - 待定：DuckDB 文法补齐（推动上游）、低置信度语句只给建议不执行、跨库 JOIN 禁止（服务端两段式编排）、agent key 只读。
+   - 参考 ARCH-TODO A-GW1/A-GW2/A-GW3。
+
+9. **crate 远端与命名空间**
    - GitHub org `pandion` 已存在（https://github.com/pandion），`pandion-labs` 也存在；`pandion-rs`、`pandiondev`、`pandion-io` 等命名空间目前空闲（2026-12 查询）。
    - **已定**：项目名保持 **Pandion**，GitHub org 使用 **`pandion-io`**，crate 仓库为 `pandion-io/pandion-core` 等。
    - 各 crate 仓库已创建为 public，并已转换为 submodule（SSH URL）。
    - 根仓库已在本地初始化并提交（分支 `main`），远端 `pandion-io/pandion` 尚未创建。
 
-9. **前端与部署**
+10. **前端与部署**
    - React/Vite/uPlot 前端保留在独立仓库/子模块/根目录？静态资源嵌入方式？
    - 部署形态（Docker/Compose/K8s/Railway、Lambda 等）与 io_uring 可用性。
 
-10. **许可协议（已定）**
+11. **许可协议（已定）**
     - 采用 **MIT OR Apache-2.0** 双许可（Rust 生态惯例）；根仓库与各 crate 仓库均附 `LICENSE-MIT`、`LICENSE-APACHE`，Cargo `license` 字段为 `MIT OR Apache-2.0`。

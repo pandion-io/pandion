@@ -13,12 +13,19 @@
 3. **默认避免 Tokio work-stealing**：Tokio 多线程 runtime 的 work-stealing + 跨线程释放 + glibc arena 会造成长期 RSS 不回落。默认采用 thread-per-core / 共享无关模型；若最终保留 Tokio，只允许每核独立 `current_thread` runtime，禁止 multi-thread work-stealing。详见 [docs/RUNTIME.md](docs/RUNTIME.md)。
 4. **解析分离**：传输/分帧、协议解析、规范化、流水线处理、存储/查询严格分层；解析器是纯的、有界的、无 I/O 的 bytes → canonical Arrow 转换。详见 [docs/PARSING.md](docs/PARSING.md)。
 5. **组织方式**：Cargo workspace + 每个 crate 独立 git 仓库作为 submodule（`crates/<name>`），详见 [docs/WORKSPACE.md](docs/WORKSPACE.md)。
+6. **数据访问层**：所有 SQL 经 `pandion-gateway`（`dendro-parse` 解析）进入数据库；网关给出 **OLTP / OLAP** 分类建议并路由。元数据用 [Turso](https://github.com/tursodatabase/turso)，分析数据用 DuckDB/DuckLake。
+7. **质量门禁**：`rust-perf-lint`（submodule `tools/rust-perf-lint`）分层检查分配、布局与模块结构。
 
 ## 文档索引
 
 | 文档 | 内容 |
 |---|---|
-| [docs/DESIGN.md](docs/DESIGN.md) | 总体架构、数据流、保留的 duckparq 行为 |
+| [GOAL.md](GOAL.md) | 北极星、硬指标、持续研发协议、里程碑 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 完整系统架构：模块职责、线程模型、内存、网关、存储、失败模式 |
+| [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | 验收标准与机制（ID、门槛、证据格式） |
+| [TODO.md](TODO.md) / [ARCH-TODO.md](ARCH-TODO.md) | 可执行任务 / 架构决策账本（Markdown TODO） |
+| [docs/REFERENCES.md](docs/REFERENCES.md) | 上游参考项目与复用边界（otel-arrow、weaver、opentelemetry-rust、Rotel、contrib…） |
+| [docs/DESIGN.md](docs/DESIGN.md) | 总体架构摘要、数据流、保留的 duckparq 行为 |
 | [docs/MEMORY.md](docs/MEMORY.md) | 常量内存契约、预算分配、背压与观测 |
 | [docs/RUNTIME.md](docs/RUNTIME.md) | 运行时选型：无 Tokio / thread-per-core、Tokio no-steal 回退、Pingora/Actix 先例 |
 | [docs/PARSING.md](docs/PARSING.md) | 解析分离设计：transport / framing / parser / canonical schema |
@@ -33,8 +40,16 @@
 pandion/
 ├── Cargo.toml                 # [workspace] members = ["crates/*"]
 ├── Cargo.lock
+├── GOAL.md                    # 北极星与持续研发协议
+├── ARCH-TODO.md / TODO.md     # 架构决策 / 实现任务账本
 ├── AGENTS.md                  # 贡献者/agent 必须遵守的不变量
+├── perf-lint.toml             # rust-perf-lint 分层策略
 ├── docs/
+├── scripts/check.sh           # 本地门禁（fmt/clippy/test/perf-lint）
+├── tools/
+│   └── rust-perf-lint/        # submodule：lint/alloc/layout 工具
+├── vendor/
+│   └── dendro-parse/          # submodule：自有 SQL 解析器（数据访问层）
 └── crates/
     ├── pandion-core/             # 协议无关核心契约、canonical schema、内存预算原语
     ├── pandion-parse-otlp/       # 纯 OTLP 解析器（protobuf/JSON -> canonical Arrow）
@@ -43,6 +58,7 @@ pandion/
     ├── pandion-pipeline/         # 有界字节队列、批处理、processor、fanout/ack
     ├── pandion-storage/          # Parquet/S3 写入、catalog 提交
     ├── pandion-query/            # 查询引擎封装、内存限制、流式结果
+    ├── pandion-gateway/          # 数据访问层：SQL 分类（OLTP/OLAP）与路由
     ├── pandion-server/           # composition root 二进制（装配所有阶段）
     └── pandion-mcp/              # MCP stdio 二进制（经 REST 访问）
 ```
@@ -52,8 +68,10 @@ pandion/
 ## 构建
 
 ```bash
+git submodule update --init --recursive
 cargo check --workspace
 cargo test --workspace
+./scripts/check.sh        # fmt + clippy + test + perf-lint(report)
 ```
 
 当前骨架无外部依赖，可离线编译；具体依赖选型见各设计文档。

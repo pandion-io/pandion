@@ -52,7 +52,7 @@ Datadog HTTP ──────────────┼─> pandion-ingest（
 
 来自 `../duckparq/AGENTS.md`：
 
-1. **零外部 DB 服务**：查询/存储状态在嵌入式 DuckLake catalog + 本地/S3 Parquet；auth/settings 在本地 SQLite（或替代嵌入式存储）。
+1. **零外部 DB 服务**：查询/存储状态在嵌入式 DuckLake catalog + 本地/S3 Parquet；auth/settings 在本地嵌入式 **Turso**（SQLite 文件格式兼容）。
 2. **热路径非阻塞**：ingest 只写入有界 buffer/流水线；flush 由独立 writer 按 batch/时间触发。
 3. **DuckLake zero-LIST 布局**：按 `(year(ts), month(ts), day(ts))` 分区，查询剪枝依赖本地 catalog 元数据，不做 S3 LIST。
 4. **S3 供应商中立**：优先 `DUCKPARQ_S3_*`，回退 `AWS_*` 与 Railway Bucket 变量。
@@ -68,6 +68,7 @@ Datadog HTTP ──────────────┼─> pandion-ingest（
 4. **所有内存有账本**（`MEMORY.md`）：队列/批/池/查询按字节配额；超限背压或拒绝。
 5. **重同步工作离开 I/O 线程**：Parquet 编码、S3 上传、DuckDB 查询在专用固定线程。
 6. **官方兼容优先不牺牲可控内存**：OTLP/HTTP 为标准入口；gRPC 是待决项（见 `IPC.md`）。
+7. **数据访问只经网关**：所有 SQL 由 `pandion-gateway` 经 `dendro-parse` 解析并分类为 OLTP/OLAP/Reject；跨库 JOIN 禁止，由服务端两段式编排（`ARCHITECTURE.md §9`）。
 7. **先测量再优化**：先做无 Tokio / 无 stealing 的最小骨架并验证 RSS 平稳，再评估 io_uring、thread-per-core runtime、自定义解码器等。
 
 ## 5. 待决事项

@@ -19,6 +19,7 @@
 | `pandion-pipeline` | 有界字节队列、批处理/切分、processors、fanout/ack、背压 | `pandion-core` |
 | `pandion-storage` | Parquet 编码、本地/S3 上传、catalog 提交、数据布局 | `pandion-core` |
 | `pandion-query` | 查询引擎封装（DuckDB/替代）、内存限制、结果流式迭代 | `pandion-core`, `pandion-storage`（仅 schema/catalog 契约） |
+| `pandion-gateway` | 数据访问层：`dendro-parse` 解析 SQL、OLTP/OLAP 分类、策略与路由；唯一可同时接触 Turso 与 OLAP 引擎的 crate | `pandion-core`, `pandion-query`（OLAP）, `dendro-parse`（vendor submodule）, Turso |
 | `pandion-server` | composition root 二进制：装配配置、ingest、pipeline、storage、query、REST、认证、静态 UI | 依赖上述 crate |
 | `pandion-mcp` | 独立 stdio MCP 二进制，经 REST 访问（只读） | 无内部存储/ingest 依赖（可仅共享 HTTP/JSON 小工具或独立实现） |
 
@@ -26,6 +27,7 @@
 
 - `pandion-core` 保持最底层，不依赖其他 pandion crate、不依赖协议库、不依赖运行时/网络/存储库。
 - `pandion-parse-*` 只依赖 `pandion-core` + 纯解析库；禁止依赖 transport/storage/query/runtime。
+- `pandion-gateway` 是唯一可同时接触两类数据库的 crate：依赖 `pandion-query`（OLAP）与 Turso（OLTP），不依赖 `pandion-ingest`/`pandion-pipeline`；对 `pandion-storage` 的 schema/catalog 契约经 `pandion-query` 间接使用。上层不得绕过网关直接执行 SQL。
 - 依赖图保持无环；跨层调用通过 `pandion-core` 定义 trait/类型或显式参数，不反向引用上层。
 - parser 协议类型不出 parser crate（`PARSING.md`）。
 - 不在 crate 之间共享全局可变状态；状态由 `pandion-server` 显式注入/装配。
@@ -46,6 +48,10 @@ git submodule add git@github.com:pandion-io/pandion-core.git crates/pandion-core
 git submodule add git@github.com:pandion-io/pandion-parse-otlp.git crates/pandion-parse-otlp
 # ... 其余 crate
 
+# 工具与自有解析器（非 workspace member）
+git submodule add git@github.com:coreseekdev/rust-perf-lint.git tools/rust-perf-lint
+git submodule add git@github.com:dendrodb/dendro-parse.git vendor/dendro-parse
+
 # 克隆包含 crate 源码
 git clone --recurse-submodules <root-remote>/pandion.git
 # 已克隆但未初始化
@@ -63,12 +69,16 @@ git submodule update --init --recursive
 ```text
 pandion/
 ├── Cargo.toml / Cargo.lock
-├── crates/                      # git submodules
+├── crates/                      # git submodules（workspace members）
+├── tools/
+│   └── rust-perf-lint/          # submodule：lint/alloc/layout 工具（不参与 workspace 构建）
+├── vendor/
+│   └── dendro-parse/            # submodule：自有 SQL 解析器（独立 workspace）
 ├── docs/
 ├── deploy/                      # 容器/Compose/K8s/Railway 等（后续）
 ├── scripts/
 ├── tests/                       # workspace 级集成/soak/兼容测试（后续）
-└── .github/workflows/           # CI：checkout recursive + cargo fmt/clippy/test
+└── .github/workflows/           # CI：checkout recursive + cargo fmt/clippy/test/perf-lint
 ```
 
 前端（React + Vite + uPlot）沿用/迁移现有 `duckparq/web` 方案：可作为独立目录/仓库或子模块（待定），最终静态资源由 `pandion-server` 提供/嵌入。

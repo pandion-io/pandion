@@ -25,7 +25,7 @@
 - 使用 `duckdb` crate（同步 API，无 Tokio）；在专用查询线程/固定线程池上运行，配置 `memory_limit`、`threads`（固定）、`temp_directory`（允许 spill）。
 - DuckLake extension 需在运行时 `LOAD`/`INSTALL`；需验证：
   - bundled DuckDB 版本与 DuckLake extension 的版本兼容/离线加载（镜像内预装 extension 文件或固定版本）；
-  - 打包/CI：`duckdb` crate bundled 模式由 Cargo 调 CMake/C++ 编译 DuckDB——后端仍是单一 Cargo 构建入口，但需要 C++ 工具链；交叉编译更重。这是唯一可能引入的非 Rust 编译依赖（元数据 SQLite 也通常是 C，但很小）。
+  - 打包/CI：`duckdb` crate bundled 模式由 Cargo 调 CMake/C++ 编译 DuckDB——后端仍是单一 Cargo 构建入口，但需要 C++ 工具链；交叉编译更重。这是唯一可能引入的非 Rust 编译依赖（元数据已改用纯 Rust 的 Turso）。
 - 查询执行：单连接/固定连接池；查询并发信号量；结果流式按 batch 返回；`collect()` 禁止用于大结果；超时/客户端断开取消查询。
 - 业务兼容：REST 契约、DuckLake catalog 与现有数据迁移/读取兼容（待确认是否必须原地兼容旧 catalog）。
 
@@ -34,15 +34,19 @@
 - 失去 DuckDB SQL 全功能/DuckLake 开箱兼容，需自研或适配：
   - **DataFusion**：Arrow 原生、内存池 + spill（`FairSpillPool`/`GreedyMemoryPool`、DiskManager），但当前依赖 Tokio 异步执行/object store —— 与“无 Tokio”约束直接冲突；只在接受 Tokio 路线时可行，且需限制 partitions/并发。
   - 自研受限查询层：基于 `arrow-rs`/`parquet` 的扫描、谓词下推、简单聚合/排序（有界 spill）；或实现 DuckLake catalog 读取器（工作量大）。
-  - 元数据 catalog：保留 SQLite（`rusqlite` 同步）或纯 Rust `redb`；DuckLake 兼容读取器另议。
+  - 元数据 catalog：使用纯 Rust 的 Turso（见 §4）；DuckLake 兼容读取器另议。
 - 若坚持“无 C++/纯 Rust + 无 Tokio”，路线 B 需要更多投入，建议先以中断层 trait 隔离查询引擎，等路线 A 验证/基准后再决定。
 
-## 4. Metadata、认证与设置
+## 4. Metadata、认证与设置（Turso）
 
-- 管理员/会话/API key hash/设置项：现有为 SQLite。Rust 可用 `rusqlite`（同步，bundled SQLite 需小 C 编译）或纯 Rust `redb`（无 SQL，适合简单 KV/结构化记录；若需 SQL 查询则 SQLite 更直接）。
+- 管理员/会话/API key hash/设置项：存储于 **Turso**（`tursodatabase/turso`，纯 Rust、SQLite 文件格式兼容、MIT），替代 SQLite。现有 `duckparq_auth.db` 可直接打开或经迁移脚本导入（COMPAT-02）。
+- 接入方式：优先 `turso_core`（不依赖 Tokio，基于 `polling`，可选 io_uring）+ 薄适配层，运行在固定 metadata 线程；`turso` 高层 crate 当前依赖 Tokio，若必须使用则隔离在专用 `current_thread` runtime，绝不进 reactor。版本固定（当前 `0.9.0-pre.10`，pre-1.0 需谨慎升级）。
+- 所有元数据 SQL 与遥测 SQL 一样经 `pandion-gateway`（`dendro-parse` 解析、OLTP/OLAP 分类、只读/允许表策略、参数绑定）。
+- 已知限制（以其 `COMPAT.md` 为准）：无多进程访问、无多线程、无 savepoints/triggers/views/vacuum；schema 设计不得依赖这些特性。
+- 密码哈希：`argon2`；会话/令牌：随机生成、hash 存储；权限不变量见 `DESIGN.md`。
 - 密码哈希：`argon2`；会话/令牌：随机生成、hash 存储；权限不变量见 `DESIGN.md`。
 - 设置热更新：DB 行存储，运行时通过 watch/原子快照通知各阶段；不要为设置轮询分配/派生无界任务。
-- 认证/元数据查询放专用小线程/连接池，避免与 ingest/查询大内存阶段共享无界状态。
+- 认证/元数据查询放专用小线程（单写者），避免与 ingest/查询大内存阶段共享无界状态。
 
 ## 5. 查询 API 与内存
 

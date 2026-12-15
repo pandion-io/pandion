@@ -25,3 +25,12 @@
 [submodule "crates/pandion-storage"]
 	path = crates/pandion-storage
 	url = git@github.com:pandion-io/pandion-storage.git
+[submodule "tools/rust-perf-lint"]
+	path = tools/rust-perf-lint
+	url = git@github.com:coreseekdev/rust-perf-lint.git
+[submodule "vendor/dendro-parse"]
+	path = vendor/dendro-parse
+	url = git@github.com:dendrodb/dendro-parse.git
+[submodule "crates/pandion-gateway"]
+	path = crates/pandion-gateway
+	url = git@github.com:pandion-io/pandion-gateway.git

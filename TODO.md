@@ -1,0 +1,291 @@
+# TODO — Pandion（实现任务）
+
+- 基线：`main` @ `31473b1`（2026-12-15，设计基线 v0）
+- 边界：本文件是可执行任务账本；架构决策见 [ARCH-TODO.md](ARCH-TODO.md)，验收定义见 [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)
+- 规则：每个任务必须有验收 ID；完成时记录证据（命令/数字/日期）；优先级 P0 → P1 → P2；WIP=1
+
+## P0 — 地基与基础设施
+
+- [x] **P0-000 Workspace 与 crate 骨架**（2026-12-15）
+  - 交付：根 Cargo workspace（`members = ["crates/*"]`）、10 个 crate（core/parse-otlp/parse-datadog/ingest/pipeline/storage/query/gateway/server/mcp）、`cargo test --workspace` 绿。
+  - 验收：QUAL-01。
+  - 证据：`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --offline` → 全绿。
+
+- [x] **P0-001 GitHub 组织与 crate 仓库/submodule**（2026-12-15）
+  - 交付：`pandion-io` 组织；10 个 public crate 仓库 + `pandion` 根仓库；根仓库全部 crate 为 git submodule（SSH URL）。
+  - 验收：DOC-01（仓库结构文档）。
+
+- [x] **P0-002 双许可**（2026-12-15）
+  - 交付：根与各 crate `LICENSE-MIT`/`LICENSE-APACHE`，Cargo `license = "MIT OR Apache-2.0"`。
+  - 验收：SEC-04。
+
+- [x] **P0-003 设计文档 v0**（2026-12-15）
+  - 交付：`GOAL.md`、`docs/ARCHITECTURE.md`、`docs/ACCEPTANCE.md`、`ARCH-TODO.md`、`TODO.md`、`docs/REFERENCES.md` 及既有 DESIGN/MEMORY/RUNTIME/PARSING/STORAGE/IPC/WORKSPACE/OPEN_QUESTIONS。
+  - 验收：DOC-01。
+  - 证据：`ls GOAL.md ARCH-TODO.md TODO.md docs/*.md` → 全部存在；STORAGE/OPEN_QUESTIONS/WORKSPACE 已更新为 Turso + gateway。
+
+- [x] **P0-004 `rust-perf-lint` submodule**（2026-12-15）
+  - 交付：`tools/rust-perf-lint`（submodule，pin `fa64638`）；分层与根配置见 P0-006。
+  - 验收：QUAL-02。
+  - 证据：`git submodule status tools/rust-perf-lint` → `fa646387…`；`perf-lint.sh --mode report --tier strict` → 0 violations。
+
+- [x] **P0-005 `dendro-parse` submodule**（2026-12-15）
+  - 交付：`vendor/dendro-parse`（submodule，pin `fa2282a`）；数据访问层将经它解析 SQL。
+  - 验收：SEC-02（集成后）。
+  - 证据：`git submodule status vendor/dendro-parse` → `fa2282a4…`。
+
+- [ ] **P0-006 `perf-lint.toml` 分层与基线**（进行中）
+  - 依赖：P0-004
+  - 交付：根配置（strict/relaxed/excluded 全覆盖、`[tool] pin`、suppression 索引）；首次 report；建立 baseline 后切 enforce。
+  - 验收：QUAL-02。
+  - 状态：`perf-lint.toml` 已创建，strict report = 0 violations；baseline/enforce 待 CI 建立。
+
+- [ ] **P0-007 CI 门禁**（进行中）
+  - 依赖：P0-000/P0-004
+  - 交付：`.github/workflows/ci.yml`（recursive submodule checkout、fmt、clippy `-D warnings`、test、perf-lint report、cargo-deny）；`scripts/check.sh` 本地同构门禁。
+  - 验收：QUAL-01、QUAL-04。
+  - 状态：workflow 与 `scripts/check.sh` 已创建并通过本地等价命令；cargo-deny 步骤待补。
+
+- [ ] **P0-008 错误分类与配置 schema 骨架**
+  - 交付：`pandion-core` 统一错误分类（parse/limit/auth/route/internal）、配置类型与范围校验；`pandion-server` 最小 CLI/env 解析。
+  - 验收：SEC-03、DOC-02。
+
+- [ ] **P0-009 分配探针与预算账本测试工具**
+  - 交付：counting allocator（或 `alloc-probe`）测试辅助；`BudgetLedger` RAII permit；loom/单测。
+  - 验收：MEM-03、MEM-04。
+
+## P1 — 运行时原型与决策
+
+- [ ] **P1-001 原型 A：`mio` + 同步 HTTP/1 echo**
+  - 依赖：P0-008
+  - 交付：每核 epoll 线程、连接状态机、keep-alive、超时、固定 buffer 池；无 async、无 Tokio。
+  - 验收：PERF-01（初步）、MEM-01（短跑）。
+  - 状态：待办。
+
+- [ ] **P1-002 原型 B：`compio` io_uring**
+  - 依赖：P0-008
+  - 交付：同样的 HTTP/1 echo/OTLP 接收；记录每 I/O 请求分配、sandbox 回退行为。
+  - 验收：PERF-01（初步）、MEM-01（短跑）。
+
+- [ ] **P1-003 原型 C：Tokio 每核 `current_thread` no-steal**
+  - 依赖：P0-008
+  - 交付：N 个线程 × 各自 `current_thread` runtime + `LocalSet`；任务不迁移；跨线程池回收；作对照。
+  - 验收：PERF-01（初步）、MEM-01（短跑）。
+
+- [ ] **P1-004 Soak/基准 harness**
+  - 交付：固定负载生成（OTLP traces/metrics/logs）、RSS/allocator/队列采样、结果 JSON + 图表；min-of-N、CPU pinning、A/A 噪声。
+  - 验收：MEM-01、PERF-01、PERF-02。
+
+- [ ] **P1-005 运行时决策（A-RT1）**
+  - 依赖：P1-001..004
+  - 交付：三原型数据对比 + 24h soak；填写 ARCH-TODO A-RT1，更新 `RUNTIME.md`。
+  - 验收：MEM-01、PERF-01。
+
+## P2 — Ingest 与解析
+
+- [ ] **P2-001 Canonical schema v1（A-SCH1）**
+  - 交付：traces/metrics/logs Arrow schema、版本常量、字段映射表、golden fixtures、ADR。
+  - 验收：COR-01、COMPAT-01。
+
+- [ ] **P2-002 OTLP 消息类型（无 tonic）**
+  - 交付：`prost-build` 生成 OTLP traces/metrics/logs（仅消息与服务请求/响应类型）；不引入 tonic transport。
+  - 验收：COR-01。
+
+- [ ] **P2-003 OTLP/HTTP protobuf parser**
+  - 依赖：P2-001/002
+  - 交付：纯同步、有界解析到 Arrow builders；批大小/属性/嵌套上限；错误带 offset。
+  - 验收：COR-01、REL-04。
+
+- [ ] **P2-004 OTLP/HTTP JSON parser**
+  - 依赖：P2-003
+  - 交付：OTLP JSON 映射；与 protobuf 同一 canonicalization；边界测试。
+  - 验收：COR-01。
+
+- [ ] **P2-005 批拆分与超大请求**
+  - 依赖：P2-003
+  - 交付：按 resource/scope/record 拆到 `max_batch_bytes/records`；超大单请求可流式处理或拒绝，行为有测试。
+  - 验收：MEM-02、F-01。
+
+- [ ] **P2-006 Datadog traces parser**
+  - 交付：`/v0.4/traces`、`/v0.3/traces`（JSON/MsgPack、gzip/deflate）→ canonical traces；`DD-API-KEY`/路径 key 鉴权由 ingest 提供。
+  - 验收：COR-01、F-01。
+
+- [ ] **P2-007 Datadog metrics parser**
+  - 交付：`/api/v2/series`、`/api/v1/series`、sketches/distribution points；counter/gauge/histogram → canonical metrics；DogStatsD 标签提升到 resource 规则（若内建）。
+  - 验收：COR-01、F-01。
+
+- [ ] **P2-008 Datadog logs parser**
+  - 交付：`/api/v2/logs`、`/v1/input`；属性/severity/resource 映射。
+  - 验收：COR-01、F-01。
+
+- [ ] **P2-009 Parser fuzz 套件**
+  - 依赖：P2-003/006/007/008
+  - 交付：每个 parser 至少一个 fuzz target；语料与资源门禁（`ulimit -v`）。
+  - 验收：REL-04。
+
+- [ ] **P2-010 Ingest HTTP/1 服务**
+  - 依赖：P1-005、P2-003
+  - 交付：路由、认证门面、body/解压上限、连接上限、keep-alive、超时、背压响应（429/503/RESOURCE_EXHAUSTED）。
+  - 验收：F-01、SEC-03、MEM-02。
+
+## P3 — Pipeline 与内存
+
+- [ ] **P3-001 有界字节预算队列**
+  - 依赖：P0-009
+  - 交付：固定容量、按字节记账、背压、指标；无 unbounded 变体。
+  - 验收：MEM-02。
+
+- [ ] **P3-002 每信号 pipeline worker**
+  - 交付：traces/metrics/logs 独立 worker；从队列取批、处理、交给下一阶段；结构化关闭。
+  - 验收：MEM-01。
+
+- [ ] **P3-003 `NestedBatch` 与切分**
+  - 交付：按 record/字节切分；单批过大按 scope/record 拆分；flush 定时/强制。
+  - 验收：MEM-02、F-01。
+
+- [ ] **P3-004 Processors v1**
+  - 交付：批内属性 interning、过滤、服务标签提取、指标聚合（有界基数）。
+  - 验收：MEM-03、F-02。
+
+- [ ] **P3-005 Fanout 与引用计数 ACK**
+  - 交付：多出口、ACK/NACK、源端确认；背压联动。
+  - 验收：REL-02。
+
+- [ ] **P3-006 过载策略与指标**
+  - 交付：拒绝、spool（可选）、可观测；过载/恢复测试。
+  - 验收：REL-02、MEM-01。
+
+## P4 — Gateway、Turso 与数据访问
+
+- [ ] **P4-001 `dendro-parse` 接入（A-GW1）**
+  - 依赖：P0-005
+  - 交付：`pandion-gateway` 解析封装（SQLite 方言优先）；AST schema 版本 + git rev 双钉；错误映射。
+  - 验收：SEC-02。
+
+- [ ] **P4-002 分类规则 v1（A-GW2）**
+  - 依赖：P4-001
+  - 交付：语句类型/目标表/形状特征/置信度/reasons/warnings；Mixed 拒绝并给拆分建议。
+  - 验收：SEC-02。
+
+- [ ] **P4-003 Turso 适配层（A-DB1）**
+  - 交付：优先 `turso_core` + 固定 metadata 线程；若用 `turso` 高层 API，则隔离在专用 `current_thread` runtime；版本固定；错误/事务/超时封装。
+  - 验收：COMPAT-02、SEC-01。
+
+- [ ] **P4-004 元数据 schema 与迁移**
+  - 依赖：P4-003
+  - 交付：users/sessions/api_keys/app_settings/dashboards/widgets/service_tags；从现有 SQLite 文件迁移/直接打开；备份/回滚。
+  - 验收：COMPAT-02。
+
+- [ ] **P4-005 Gateway 路由与策略**
+  - 依赖：P4-002/003
+  - 交付：OLTP → Turso，OLAP → query，Reject；只读、允许表/函数、行/时间上限；参数绑定。
+  - 验收：SEC-02。
+
+- [ ] **P4-006 `POST /api/v1/query/classify` 建议 API**
+  - 依赖：P4-002
+  - 交付：返回 workload/route/confidence/reasons/warnings；仅认证用户/agent；不执行 SQL。
+  - 验收：COR-02、SEC-02。
+
+- [ ] **P4-007 SQL 语料与策略测试**
+  - 依赖：P4-005
+  - 交付：允许/拒绝/边界语料（每类 ≥20）；“拒绝发生在引擎前”的探针；fuzz SQL 文本。
+  - 验收：SEC-02。
+
+- [ ] **P4-008 两段式跨存储查询（A-GW3）**
+  - 依赖：P4-005
+  - 交付：服务端编排（OLTP 小结果 → 参数化 OLAP），有界、可取消；不暴露跨库 SQL。
+  - 验收：SEC-02、PERF-02。
+
+## P5 — 存储与查询引擎
+
+- [ ] **P5-001 Parquet 流式 writer**
+  - 交付：Arrow → Parquet，固定 row group/buffer，zstd；writer 专用线程；错误/重试。
+  - 验收：REL-01、MEM-01。
+
+- [ ] **P5-002 分区布局与文件命名**
+  - 交付：`year=/month=/day=` 或等价；与 DuckLake zero-LIST 兼容；幂等文件名。
+  - 验收：COMPAT-01。
+
+- [ ] **P5-003 S3 客户端（A-STO1）**
+  - 交付：阻塞签名客户端或自写 REST multipart；固定并发/分片；MinIO/R2/Tigris 兼容测试。
+  - 验收：REL-02。
+
+- [ ] **P5-004 DuckLake catalog 提交与维护**
+  - 交付：单线程提交、孤儿文件清理、retention、compaction、catalog 备份。
+  - 验收：REL-01、COMPAT-01。
+
+- [ ] **P5-005 DuckDB 查询适配（A-QRY1）**
+  - 交付：受限 `AnalyticsSession`；`memory_limit`、固定 threads、temp spill；并发信号量、超时、取消；流式结果。
+  - 验收：PERF-02、MEM-01。
+
+- [ ] **P5-006 查询结果分块与背压**
+  - 交付：有界 response chunk、客户端断开取消；行/字节上限。
+  - 验收：MEM-02、PERF-02。
+
+## P6 — Server、API、MCP 与 UI
+
+- [ ] **P6-001 REST HTTP 服务**
+  - 依赖：P1-005
+  - 交付：路由、JSON、错误信封、请求上限、CORS、静态资源。
+  - 验收：COR-02、SEC-03。
+
+- [ ] **P6-002 认证/会话/密钥生命周期**
+  - 依赖：P4-004
+  - 交付：Argon2id、TOFU/管理员密码、session TTL、ingest/agent key 创建/命名/吊销、权限矩阵。
+  - 验收：SEC-01。
+
+- [ ] **P6-003 查询 REST 端点**
+  - 依赖：P4-005、P5-005
+  - 交付：traces/metrics/logs/services/tags/stats/aggregate/query；契约与基线一致。
+  - 验收：COR-02、F-02。
+
+- [ ] **P6-004 仪表盘/设置/健康端点**
+  - 交付：dashboards/widgets CRUD、app_settings 热更新、health/readiness。
+  - 验收：F-02、COR-02。
+
+- [ ] **P6-005 Web UI 迁移**
+  - 交付：现有 React/Vite/uPlot 页面接入新 API；静态嵌入。
+  - 验收：F-03。
+
+- [ ] **P6-006 MCP server 与 stdio 代理**
+  - 交付：只读工具集 + 错误信封；`pandion-mcp` 经 REST；与 duckparq 契约对齐。
+  - 验收：COR-02、F-03。
+
+- [ ] **P6-007 生命周期与优雅关闭**
+  - 交付：信号处理、停止接收、排空/落盘、catalog 提交、超时退出。
+  - 验收：REL-03。
+
+## P7 — 验证、兼容与发布
+
+- [ ] **P7-001 与 Go 基线的差分测试**
+  - 交付：相同 OTLP/Datadog 输入 → 存储/查询结果对比；语义等价判定。
+  - 验收：COR-01、COR-02。
+
+- [ ] **P7-002 E2E 测试套件**
+  - 交付：ingest → flush → query → UI/MCP 全链路；故障注入。
+  - 验收：F-02/F-03、REL-02。
+
+- [ ] **P7-003 基准与棘轮**
+  - 交付：PERF-01/02/03 的固定负载与基线存储；CI nightly。
+  - 验收：PERF-01/02/03。
+
+- [ ] **P7-004 24h Soak 进入 nightly**
+  - 交付：MEM-01 长期任务、报告、回归 issue。
+  - 验收：MEM-01。
+
+- [ ] **P7-005 数据/元数据迁移工具**
+  - 交付：Turso 迁移、DuckLake/Parquet 兼容或迁移；备份/回滚演练。
+  - 验收：COMPAT-01/02。
+
+- [ ] **P7-006 打包与部署**
+  - 交付：Dockerfile、Compose/K8s/Railway、DuckLake extension 离线打包、S3 权限、文档。
+  - 验收：Release checklist（A-DEP1）。
+
+- [ ] **P7-007 发布检查表与 v0.1**
+  - 依赖：全部 P0–P6
+  - 交付：`docs/ACCEPTANCE.md §J` 全部勾选；版本/tag/CHANGELOG。
+  - 验收：Release Gate。
+
+## 已完成记录
+
+- [x] 2026-12-15：项目命名 Pandion、组织 pandion-io、10 个 crate 仓库与根仓库、submodule、双许可、设计文档 v0、`rust-perf-lint` 与 `dendro-parse` submodule。
