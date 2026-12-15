@@ -17,9 +17,10 @@ echo "==> cargo test"
 cargo test --workspace
 
 if [[ -x tools/rust-perf-lint/scripts/perf-lint.sh ]]; then
-  echo "==> perf-lint (report)"
+  echo "==> perf-lint (enforce)"
   bash tools/rust-perf-lint/scripts/perf-lint.sh \
-    --workspace . --mode report --tier strict
+    --workspace . --mode enforce --tier strict \
+    --baseline perf-lint-baseline.json
 else
   echo "!! tools/rust-perf-lint missing; run: git submodule update --init --recursive" >&2
 fi

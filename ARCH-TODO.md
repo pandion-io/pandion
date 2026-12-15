@@ -157,7 +157,7 @@
   - 交付：根 `perf-lint.toml`（strict/relaxed/excluded 全覆盖）；strict = core/parse-*/pipeline/gateway，relaxed = ingest/storage/query/server/mcp（新增 `pandion-runtime` 归 relaxed）；`[tool] pin` 固定；CI report → baseline → enforce；suppression 索引。
   - 门槛：策略文件不被篡改；strict 违规只降不升；每个 suppression 有理由。
   - 验收：QUAL-02。
-  - 状态：**Open**（submodule 已加入；配置完成，baseline/enforce 待做）
+  - 状态：**Open**（配置与 baseline 已建立并进入 enforce；后续规则/suppression 变更需棘轮审批）
 
 - [ ] **A-CI1 CI 门禁与棘轮**
   - 交付：recursive submodule checkout、fmt/clippy/test、perf-lint、cargo-deny、Windows 构建矩阵、nightly soak/fuzz/bench、baseline 存储。

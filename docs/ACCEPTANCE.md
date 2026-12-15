@@ -176,7 +176,7 @@
 
 ### QUAL-02 perf-lint（PR → Nightly）
 - **标准**：`rust-perf-lint` 以 `perf-lint.toml` 分层运行；strict crate 无新增违规；suppression 有索引与理由；baseline 只降不升。
-- **机制**：`bash tools/rust-perf-lint/scripts/perf-lint.sh --workspace . --mode report --tier strict`（M0）→ 基线建立后 `--mode enforce --baseline perf-lint-baseline.json`；suppression 记录在 `perf-lint-suppressions.json`（工具自动读取）；nightly 跑 `type-size-audit`/alloc-probe。
+- **机制**：`bash tools/rust-perf-lint/scripts/perf-lint.sh --workspace . --mode enforce --tier strict --baseline perf-lint-baseline.json`；suppression 记录在 `perf-lint-suppressions.json`（工具自动读取）；nightly 跑 `type-size-audit`/alloc-probe。
 - **门槛**：strict 违规数 ≤ baseline；新增 suppression 需 ARCH-TODO；工具 pin 与策略文件未被篡改。
 
 ### QUAL-03 安全 Rust（PR）

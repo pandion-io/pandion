@@ -43,10 +43,11 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
-      - name: perf-lint (report)
+      - name: perf-lint (enforce)
         run: |
           bash tools/rust-perf-lint/scripts/perf-lint.sh \
-            --workspace . --mode report --tier strict
+            --workspace . --mode enforce --tier strict \
+            --baseline perf-lint-baseline.json
 
   windows:
     runs-on: windows-latest

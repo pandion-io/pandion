@@ -35,11 +35,11 @@
   - 验收：SEC-02（集成后）。
   - 证据：`git submodule status vendor/dendro-parse` → `fa2282a4…`。
 
-- [ ] **P0-006 `perf-lint.toml` 分层与基线**（进行中）
+- [x] **P0-006 `perf-lint.toml` 分层与基线**（2026-12-15）
   - 依赖：P0-004
-  - 交付：根配置（strict/relaxed/excluded 全覆盖、`[tool] pin`、suppression 索引）；首次 report；建立 `perf-lint-baseline.json` 后切 `--mode enforce`；新增 `pandion-runtime` 到 relaxed。
+  - 交付：根配置（strict/relaxed/excluded 全覆盖、`[tool] pin`、suppression 索引）；`perf-lint-baseline.json`；`scripts/check.sh` 与 CI 以 `--mode enforce --baseline` 运行；`pandion-runtime` 归 relaxed、`harness` 归 excluded。
   - 验收：QUAL-02。
-  - 状态：`perf-lint.toml` 已创建，strict report = 0 violations；baseline/enforce 待 CI 建立。
+  - 证据：`perf-lint.sh --workspace . --mode enforce --tier strict --baseline perf-lint-baseline.json` → `0 violations`，`DONE (mode=enforce, tier=strict)`。
 
 - [ ] **P0-007 CI 门禁**（进行中）
   - 依赖：P0-000/P0-004
