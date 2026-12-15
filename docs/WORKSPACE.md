@@ -59,7 +59,7 @@ git submodule update --init --recursive
 ```
 
 - 修改某个 crate：在 `crates/<name>` 内提交并推送到该 crate 远端 → 回到根仓库 `git add crates/<name>` 更新 submodule pointer 并提交。
-- 根仓库的提交/发布确保所有 submodule pointer 一致并通过 workspace 测试；CI checkout 必须 `submodules: recursive`。
+- 根仓库的提交/发布确保所有 submodule pointer 一致并通过 workspace 测试；CI checkout 必须初始化全部 submodule。`.gitmodules` 使用 SSH URL 便于本地开发；CI 无 SSH key，需在 checkout 后配置 `url."https://github.com/".insteadOf "git@github.com:"` 再 `git submodule update --init --recursive`（见 `.github/workflows/ci.yml`）。
 - 跨 crate 改动（如修改 `pandion-core` 接口并同步 parser）在一个主题 PR/提交序列中完成：先合并/引用对应 crate 分支提交，再在根仓库更新所有 pointer 并跑 workspace 全量测试。
 - 发布/版本：每个 crate 独立版本与 tag；根应用按 submodule pointer 固定组合，可追溯对应各 crate commit。
 - 依赖升级集中评审：外部依赖版本尽量统一（根 `Cargo.toml` 的 `[workspace.dependencies]` 可逐步引入，但注意独立构建约束）。

@@ -14,7 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
+
+      # `.gitmodules` uses SSH URLs for local development; CI has no SSH key.
+      # Public submodules are fetched over HTTPS with the checkout token.
+      - name: Checkout submodules over HTTPS
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git submodule update --init --recursive
 
       - uses: dtolnay/rust-toolchain@stable
         with:
