@@ -1,0 +1,8 @@
+[package]
+name = "anas-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Read-only MCP stdio proxy for anas, backed by the REST API"
+
+[dependencies]

@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+.env
+.env.*
+!.env.example
+/data
+*.sock
+*.pid
+.DS_Store

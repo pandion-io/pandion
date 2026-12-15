@@ -1,0 +1,8 @@
+[package]
+name = "anas-storage"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Streaming Parquet writer, S3/local object upload, and catalog committer for anas"
+
+[dependencies]

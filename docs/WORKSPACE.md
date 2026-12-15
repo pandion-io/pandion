@@ -1,0 +1,81 @@
+# Workspace + git submodule crate 组织
+
+## 1. 仓库拓扑
+
+- **根仓库**（本仓库，临时代号 `anas`）：拥有 Cargo workspace manifest（`Cargo.toml`）、`Cargo.lock`、文档（`docs/`）、部署/CI、集成测试；不承载具体 crate 源码。
+- **每个 crate 一个独立 git 仓库**，位于 `crates/<crate-name>`，通过 git submodule 引入根仓库；根仓库固定每个 submodule 的 commit（submodule pointer）。
+- 构建仍是一次 `cargo build`/`cargo test --workspace`：workspace members 为 `crates/*`，submodule 目录就是 workspace 成员。
+
+当前骨架处于“目录占位”阶段（本环境没有各 crate 远端仓库地址）。远端建立后按下文转换为真正的 submodule；目录路径不再变化。
+
+## 2. Crate 地图与职责
+
+| Crate | 职责 | 依赖方向 |
+|---|---|---|
+| `anas-core` | 协议无关契约：`Signal`、canonical Arrow schema、batch metadata、内存预算原语（ByteBudget）、错误类型 | 不依赖任何 anas crate |
+| `anas-parse-otlp` | 纯 OTLP protobuf/JSON 解析 → canonical Arrow；有界、无 I/O、无 runtime | `anas-core` + prost/arrow |
+| `anas-parse-datadog` | 纯 Datadog HTTP JSON 解析 → canonical Arrow | `anas-core` + serde/arrow |
+| `anas-ingest` | HTTP/1 transport、路由、认证钩子、body/解压/分帧、调用 parser；不知道存储 | `anas-core`, `anas-parse-*`, `anas-pipeline`(sink 接口) |
+| `anas-pipeline` | 有界字节队列、批处理/切分、processors、fanout/ack、背压 | `anas-core` |
+| `anas-storage` | Parquet 编码、本地/S3 上传、catalog 提交、数据布局 | `anas-core` |
+| `anas-query` | 查询引擎封装（DuckDB/替代）、内存限制、结果流式迭代 | `anas-core`, `anas-storage`（仅 schema/catalog 契约） |
+| `anas-server` | composition root 二进制：装配配置、ingest、pipeline、storage、query、REST、认证、静态 UI | 依赖上述 crate |
+| `anas-mcp` | 独立 stdio MCP 二进制，经 REST 访问（只读） | 无内部存储/ingest 依赖（可仅共享 HTTP/JSON 小工具或独立实现） |
+
+**依赖规则**
+
+- `anas-core` 保持最底层，不依赖其他 anas crate、不依赖协议库、不依赖运行时/网络/存储库。
+- `anas-parse-*` 只依赖 `anas-core` + 纯解析库；禁止依赖 transport/storage/query/runtime。
+- 依赖图保持无环；跨层调用通过 `anas-core` 定义 trait/类型或显式参数，不反向引用上层。
+- parser 协议类型不出 parser crate（`PARSING.md`）。
+- 不在 crate 之间共享全局可变状态；状态由 `anas-server` 显式注入/装配。
+
+**Cargo 元数据约定**
+
+- 为保证 submodule crate 仓库可独立阅读/测试，每个 crate 显式声明 `name`、`version`、`edition`、`license`，不依赖根 `workspace.package` 继承（避免脱离 workspace 时无法解析）。
+- 根 `Cargo.toml` 的 `[workspace.dependencies]` 列内部 path 依赖；若 crate 自身独立构建需要，内部依赖以 `{ version = "x", path = "../anas-core" }` 写到该 crate 的 manifest（workspace 内用 path，发布/独立构建用 version）。
+- 根仓库提交 `Cargo.lock` 锁定整个 workspace 构建；各 crate 仓库不单独提交 `Cargo.lock`（library crate 惯例；二进制 crate 仅在独立发布时另行决定）。
+
+## 3. Submodule 工作流
+
+远端仓库建好后（示例组织名/URL 待定）：
+
+```bash
+# 在根仓库初始化
+git submodule add <remote>/anas-core.git crates/anas-core
+git submodule add <remote>/anas-parse-otlp.git crates/anas-parse-otlp
+# ... 其余 crate
+
+# 克隆包含 crate 源码
+git clone --recurse-submodules <root-remote>/anas.git
+# 已克隆但未初始化
+git submodule update --init --recursive
+```
+
+- 修改某个 crate：在 `crates/<name>` 内提交并推送到该 crate 远端 → 回到根仓库 `git add crates/<name>` 更新 submodule pointer 并提交。
+- 根仓库的提交/发布确保所有 submodule pointer 一致并通过 workspace 测试；CI checkout 必须 `submodules: recursive`。
+- 跨 crate 改动（如修改 `anas-core` 接口并同步 parser）在一个主题 PR/提交序列中完成：先合并/引用对应 crate 分支提交，再在根仓库更新所有 pointer 并跑 workspace 全量测试。
+- 发布/版本：每个 crate 独立版本与 tag；根应用按 submodule pointer 固定组合，可追溯对应各 crate commit。
+- 依赖升级集中评审：外部依赖版本尽量统一（根 `Cargo.toml` 的 `[workspace.dependencies]` 可逐步引入，但注意独立构建约束）。
+
+## 4. 根仓库目录约定（规划）
+
+```text
+anas/
+├── Cargo.toml / Cargo.lock
+├── crates/                      # git submodules
+├── docs/
+├── deploy/                      # 容器/Compose/K8s/Railway 等（后续）
+├── scripts/
+├── tests/                       # workspace 级集成/soak/兼容测试（后续）
+└── .github/workflows/           # CI：checkout recursive + cargo fmt/clippy/test
+```
+
+前端（React + Vite + uPlot）沿用/迁移现有 `duckparq/web` 方案：可作为独立目录/仓库或子模块（待定），最终静态资源由 `anas-server` 提供/嵌入。
+
+## 5. 禁止事项
+
+- 不引入 Go 模块或 Go 构建步骤；不维护第二套后端构建系统。
+- 不使用 Cargo `[patch]` 私下覆盖某个 submodule crate 的行为而不更新其仓库提交。
+- 不把 crate 间循环依赖或协议类型泄漏到 `anas-core`/`anas-pipeline`/`anas-storage`。
+- 不允许某个 crate 为了“方便”绕过公共内存预算/有界契约（如内部使用无界 channel/缓存）。

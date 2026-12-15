@@ -1,0 +1,8 @@
+[package]
+name = "anas-core"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Protocol-agnostic contracts, canonical schemas, and memory budget primitives for anas"
+
+[dependencies]
