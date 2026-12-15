@@ -6,7 +6,7 @@
 - **每个 crate 一个独立 git 仓库**，位于 `crates/<crate-name>`，通过 git submodule 引入根仓库；根仓库固定每个 submodule 的 commit（submodule pointer）。
 - 构建仍是一次 `cargo build`/`cargo test --workspace`：workspace members 为 `crates/*`，submodule 目录就是 workspace 成员。
 
-当前骨架处于“目录占位”阶段（本环境没有各 crate 远端仓库地址）。远端建立后按下文转换为真正的 submodule；目录路径不再变化。
+各 crate 远端仓库已创建于 `pandion-io`（public）并已转换为真正的 git submodule；克隆根仓库时需初始化 submodule。
 
 ## 2. Crate 地图与职责
 
@@ -38,7 +38,7 @@
 
 ## 3. Submodule 工作流
 
-远端仓库建好后（组织名为 `pandion-io`，SSH/HTTPS URL 形式待定）：
+远端仓库（组织 `pandion-io`，当前使用 SSH URL）：
 
 ```bash
 # 在根仓库初始化

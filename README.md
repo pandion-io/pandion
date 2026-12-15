@@ -47,7 +47,7 @@ pandion/
     └── pandion-mcp/              # MCP stdio 二进制（经 REST 访问）
 ```
 
-每个 `crates/<name>` 最终是独立 git 仓库并以 submodule 引入；当前骨架先以普通目录落地（远端仓库建立后按 [docs/WORKSPACE.md](docs/WORKSPACE.md) 转换）。
+每个 `crates/<name>` 是独立 git 仓库（`pandion-io/<name>`）并以 submodule 引入；克隆时使用 `git clone --recurse-submodules` 或 `git submodule update --init --recursive`。
 
 ## 构建
 

@@ -33,8 +33,8 @@
 8. **crate 远端与命名空间**
    - GitHub org `pandion` 已存在（https://github.com/pandion），`pandion-labs` 也存在；`pandion-rs`、`pandiondev`、`pandion-io` 等命名空间目前空闲（2026-12 查询）。
    - **已定**：项目名保持 **Pandion**，GitHub org 使用 **`pandion-io`**，crate 仓库为 `pandion-io/pandion-core` 等。
-   - 各 crate 仓库是否公开、submodule URL 形式（SSH/HTTPS）待定；确认后按 `WORKSPACE.md` 转换为真正的 git submodule。
-   - 根仓库已在本地初始化并提交（分支 `main`），远端尚未创建。
+   - 各 crate 仓库已创建为 public，并已转换为 submodule（SSH URL）。
+   - 根仓库已在本地初始化并提交（分支 `main`），远端 `pandion-io/pandion` 尚未创建。
 
 9. **前端与部署**
    - React/Vite/uPlot 前端保留在独立仓库/子模块/根目录？静态资源嵌入方式？
