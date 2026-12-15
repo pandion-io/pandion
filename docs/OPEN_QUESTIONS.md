@@ -40,5 +40,5 @@
    - React/Vite/uPlot 前端保留在独立仓库/子模块/根目录？静态资源嵌入方式？
    - 部署形态（Docker/Compose/K8s/Railway、Lambda 等）与 io_uring 可用性。
 
-10. **许可协议**
-    - 现有 duckparq 为 MIT；新项目沿用 MIT 还是 Apache-2.0（依赖许可兼容性/专利条款考虑）。
+10. **许可协议（已定）**
+    - 采用 **MIT OR Apache-2.0** 双许可（Rust 生态惯例）；根仓库与各 crate 仓库均附 `LICENSE-MIT`、`LICENSE-APACHE`，Cargo `license` 字段为 `MIT OR Apache-2.0`。

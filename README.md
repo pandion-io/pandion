@@ -57,3 +57,7 @@ cargo test --workspace
 ```
 
 当前骨架无外部依赖，可离线编译；具体依赖选型见各设计文档。
+
+## License
+
+Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
