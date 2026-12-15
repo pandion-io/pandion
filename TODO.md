@@ -192,10 +192,11 @@
 
 ## P4 — Gateway、Turso 与数据访问
 
-- [ ] **P4-001 `dendro-parse` 接入（A-GW1）**
+- [x] **P4-001 `dendro-parse` 接入（A-GW1）**（2026-12-15）
   - 依赖：P0-005
-  - 交付：`pandion-gateway` 解析封装（SQLite 方言优先）；AST schema 版本 + git rev 双钉；错误映射。
+  - 交付：`pandion-gateway` 依赖 vendored `dendro-parse`，暴露 `parse(sql, Dialect)` → `ParsedSql`/`ParsedStatement`（kind、写标志、去重表名，含子查询/CTE）；`ParseError` 映射为带 offset/line/column 的 `GatewayError`；`AST_SCHEMA_VERSION` 与 `DENDRO_PARSE_REV` 双钉；DuckDB 文法缺失时按 SQLite 公共子集保守解析，失败即拒。
   - 验收：SEC-02。
+  - 证据：`cargo test -p pandion-gateway` → 10 passed；perf-lint strict 0 violations。
 
 - [ ] **P4-002 分类规则 v1（A-GW2）**
   - 依赖：P4-001
