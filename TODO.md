@@ -41,11 +41,11 @@
   - 验收：QUAL-02。
   - 证据：`perf-lint.sh --workspace . --mode enforce --tier strict --baseline perf-lint-baseline.json` → `0 violations`，`DONE (mode=enforce, tier=strict)`。
 
-- [ ] **P0-007 CI 门禁**（进行中）
+- [x] **P0-007 CI 门禁**（2026-12-15）
   - 依赖：P0-000/P0-004
-  - 交付：`.github/workflows/ci.yml`（recursive submodule checkout、fmt、clippy `-D warnings`、test、perf-lint report、cargo-deny、`windows-latest` 测试矩阵）；`deny.toml`；`scripts/check.sh` 本地同构门禁。
+  - 交付：`.github/workflows/ci.yml`（recursive submodule checkout、fmt/clippy/test、perf-lint enforce、cargo-deny、`windows-latest` 测试矩阵）；`deny.toml`；`scripts/check.sh` 本地同构门禁。
   - 验收：QUAL-01、QUAL-04、PLAT-01。
-  - 状态：workflow、`deny.toml` 与 `scripts/check.sh` 已完成；本地 fmt/clippy/test、`x86_64-pc-windows-gnu` 交叉 check 通过；cargo-deny 与远端 CI 运行待验证。
+  - 证据：CI run `49526899497`（check / windows / deny 全绿）；本地 fmt/clippy/test、perf-lint enforce 与 `x86_64-pc-windows-gnu` 交叉 check 通过。
 
 - [x] **P0-008 错误分类与配置 schema 骨架**（2026-12-15）
   - 交付：`pandion-core` 统一错误分类（parse/limit/auth/route/internal，稳定 code + 可选 offset）、`Limits` 与硬上限/画像校验；`pandion-server` 的 `PANDION_*` 环境变量与最小 CLI（`--listen/--data-dir/--memory-profile/--log`，help/version）。
