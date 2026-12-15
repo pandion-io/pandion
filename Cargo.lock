@@ -3,37 +3,37 @@
 version = 4
 
 [[package]]
-name = "anas-core"
+name = "pandion-core"
 version = "0.1.0"
 
 [[package]]
-name = "anas-ingest"
+name = "pandion-ingest"
 version = "0.1.0"
 
 [[package]]
-name = "anas-mcp"
+name = "pandion-mcp"
 version = "0.1.0"
 
 [[package]]
-name = "anas-parse-datadog"
+name = "pandion-parse-datadog"
 version = "0.1.0"
 
 [[package]]
-name = "anas-parse-otlp"
+name = "pandion-parse-otlp"
 version = "0.1.0"
 
 [[package]]
-name = "anas-pipeline"
+name = "pandion-pipeline"
 version = "0.1.0"
 
 [[package]]
-name = "anas-query"
+name = "pandion-query"
 version = "0.1.0"
 
 [[package]]
-name = "anas-server"
+name = "pandion-server"
 version = "0.1.0"
 
 [[package]]
-name = "anas-storage"
+name = "pandion-storage"
 version = "0.1.0"

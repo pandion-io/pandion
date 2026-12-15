@@ -6,12 +6,12 @@ exclude = []
 # 共享的依赖版本若后续需要集中管理，在这里声明；
 # submodule crate 为保持可独立构建，package 元数据在各自 Cargo.toml 中显式声明。
 [workspace.dependencies]
-anas-core = { path = "crates/anas-core" }
-anas-parse-otlp = { path = "crates/anas-parse-otlp" }
-anas-parse-datadog = { path = "crates/anas-parse-datadog" }
-anas-ingest = { path = "crates/anas-ingest" }
-anas-pipeline = { path = "crates/anas-pipeline" }
-anas-storage = { path = "crates/anas-storage" }
-anas-query = { path = "crates/anas-query" }
-anas-server = { path = "crates/anas-server" }
-anas-mcp = { path = "crates/anas-mcp" }
+pandion-core = { path = "crates/pandion-core" }
+pandion-parse-otlp = { path = "crates/pandion-parse-otlp" }
+pandion-parse-datadog = { path = "crates/pandion-parse-datadog" }
+pandion-ingest = { path = "crates/pandion-ingest" }
+pandion-pipeline = { path = "crates/pandion-pipeline" }
+pandion-storage = { path = "crates/pandion-storage" }
+pandion-query = { path = "crates/pandion-query" }
+pandion-server = { path = "crates/pandion-server" }
+pandion-mcp = { path = "crates/pandion-mcp" }

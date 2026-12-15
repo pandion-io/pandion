@@ -1,0 +1,8 @@
+[package]
+name = "pandion-query"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Bounded query engine wrapper and streaming result handling for pandion"
+
+[dependencies]

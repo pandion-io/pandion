@@ -1,0 +1,8 @@
+[package]
+name = "pandion-pipeline"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Bounded, byte-budgeted pipeline, batching, processors, and fanout for pandion"
+
+[dependencies]

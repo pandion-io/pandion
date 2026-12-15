@@ -20,19 +20,19 @@
 
 ```
 OTLP/HTTP (protobuf/JSON) ─┐
-Datadog HTTP ──────────────┼─> anas-ingest（transport/路由/认证/分帧）
+Datadog HTTP ──────────────┼─> pandion-ingest（transport/路由/认证/分帧）
 （未来：File/Fluent 等）    │        │ raw bytes + 已解压流（有界）
                             │        ▼
-                            │   anas-parse-*（纯解析器，有界）
+                            │   pandion-parse-*（纯解析器，有界）
                             │        │ canonical Arrow RecordBatch
                             │        ▼
-                            │   anas-pipeline
+                            │   pandion-pipeline
                             │     ├─ 有界字节队列（budget 记账）
                             │     ├─ processors（batch 内 interning、过滤、签名）
                             │     └─ NestedBatch 按条数/字节切分
                             │        │
                             │        ▼
-                            │   anas-storage（独立 writer 线程）
+                            │   pandion-storage（独立 writer 线程）
                             │     ├─ Parquet 流式编码（固定 row group）
                             │     ├─ 本地写 / S3 multipart 上传（专用上传线程）
                             │     └─ DuckLake catalog 单线程提交
@@ -41,10 +41,10 @@ Datadog HTTP ──────────────┼─> anas-ingest（tra
                             │   Parquet 日分区 + catalog（本地/S3）
                             │        │
                             │        ▼
-                            └─> anas-query（固定并发；DuckDB memory_limit + spill；流式返回）
+                            └─> pandion-query（固定并发；DuckDB memory_limit + spill；流式返回）
                                       │
                                       ├─ REST API（自写 HTTP/1 或固定 worker runtime）
-                                      ├─ MCP（anas-mcp 经 REST，只读）
+                                      ├─ MCP（pandion-mcp 经 REST，只读）
                                       └─ 静态 Web UI
 ```
 
@@ -74,6 +74,6 @@ Datadog HTTP ──────────────┼─> anas-ingest（tra
 
 见 `OPEN_QUESTIONS.md`。影响架构最大的三项：
 
-- 最终项目名（现为 `anas`）。
+- 运行时/查询引擎/gRPC 等仍待拍板；项目名已定为 `Pandion`。
 - 运行时：无运行时同步状态机（`mio`/epoll） vs `compio`（io_uring） vs Tokio 每核 `current_thread` + no-steal。
 - 查询/目录：保留 DuckDB + DuckLake（能接受 C++ 构建、运行时加载 extension） vs 纯 Rust 查询栈（DataFusion 依赖 Tokio，与无 Tokio 约束冲突；或自研受限查询）的取舍。

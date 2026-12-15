@@ -2,7 +2,7 @@
 
 ## 1. 进程内优先：不需要外部 IPC 库
 
-- `anas-server` 单进程内各阶段通过**固定容量、按字节记账的有界 channel/ring** 连接；池化 batch 所有权在阶段间移交，结束时归还 owner 池。
+- `pandion-server` 单进程内各阶段通过**固定容量、按字节记账的有界 channel/ring** 连接；池化 batch 所有权在阶段间移交，结束时归还 owner 池。
 - Zenoh / iceoryx2 / rzmq **默认都不引入**；它们不解决常量内存，反而增加协议/拷贝/运行时开销。
 - 只有拆进程（如 ingest 与 storage/query 崩溃隔离、独立扩缩）才需要进程间通信。
 
@@ -13,9 +13,9 @@
 ### 2.1 首选：OTLP/HTTP（protobuf + JSON）
 
 - 官方兼容、广泛支持（SDK 可配 `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`；OTel Collector 也可收发 OTLP/HTTP）。
-- 无 Tokio 约束下 HTTP/1.1 可由 `anas-ingest` 自写（`httparse`/`http`/`mio` 或 compio IO；注意 hyper 1.x 核心可配自定义 executor，但 `h2` 仍依赖 Tokio；`axum`/`tonic` 依赖 Tokio）。
+- 无 Tokio 约束下 HTTP/1.1 可由 `pandion-ingest` 自写（`httparse`/`http`/`mio` 或 compio IO；注意 hyper 1.x 核心可配自定义 executor，但 `h2` 仍依赖 Tokio；`axum`/`tonic` 依赖 Tokio）。
 - 路由：`POST /v1/traces`、`/v1/metrics`、`/v1/logs`（可兼容自定义路径）；Content-Type 区分 protobuf/JSON；gzip/zstd 流式解压有界。
-- 解析：`prost-build` 从 OTLP proto 生成消息类型（仅消息，不引入 tonic transport）；进入 `anas-parse-otlp` 纯解析器（`PARSING.md`）。
+- 解析：`prost-build` 从 OTLP proto 生成消息类型（仅消息，不引入 tonic transport）；进入 `pandion-parse-otlp` 纯解析器（`PARSING.md`）。
 
 ### 2.2 OTLP/gRPC（4317）：待决/后置
 

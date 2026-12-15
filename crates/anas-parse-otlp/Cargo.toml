@@ -1,8 +1,0 @@
-[package]
-name = "anas-parse-otlp"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-description = "Pure, bounded OTLP (protobuf/JSON) parser producing canonical anas batches"
-
-[dependencies]

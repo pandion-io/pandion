@@ -2,7 +2,7 @@
 
 ## 1. 数据表示
 
-- 内部 canonical 表示：**Arrow columnar `RecordBatch`**（`arrow-rs`：`arrow-array` / `arrow-schema` / `arrow-select` 等），按 `Signal`（traces/metrics/logs）分 schema；`anas-core` 定义 schema 与版本。
+- 内部 canonical 表示：**Arrow columnar `RecordBatch`**（`arrow-rs`：`arrow-array` / `arrow-schema` / `arrow-select` 等），按 `Signal`（traces/metrics/logs）分 schema；`pandion-core` 定义 schema 与版本。
 - 入口解析一次写 Arrow builders（池化、有界 batch）；pipeline 处理、Parquet 写出、查询共享列式表示，尽量减少行式 owned 对象与重复转换。
 - 批上限同时受字节数/条数约束；Parquet writer 固定 row group 大小与 writer buffer；禁止在 writer 线程中无界积累 batch。
 
@@ -52,7 +52,7 @@
   - 并发查询数固定信号量；每个查询受全局查询内存池（DuckDB `memory_limit` 或 DataFusion pool）约束；超限返回明确错误或排队超时；
   - 大排序/大聚合/高基数 GROUP BY 走 spill 或拒绝，监控 temp 文件使用。
 - Web UI：沿用 React + uPlot（列式数组、清理实例），通过 REST 查询；静态资源嵌入/独立构建。
-- MCP：`anas-mcp` 只经 REST 访问（bearer-only，与现有契约一致），不依赖 storage/ingest/query 内部；实现为独立 stdio 二进制，无法引入 Tokio 就同步阻塞 I/O。
+- MCP：`pandion-mcp` 只经 REST 访问（bearer-only，与现有契约一致），不依赖 storage/ingest/query 内部；实现为独立 stdio 二进制，无法引入 Tokio 就同步阻塞 I/O。
 
 ## 6. 存储侧常量内存检查清单
 

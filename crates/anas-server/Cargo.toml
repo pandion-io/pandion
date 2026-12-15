@@ -1,8 +1,0 @@
-[package]
-name = "anas-server"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-description = "Composition root binary for the anas observability service"
-
-[dependencies]

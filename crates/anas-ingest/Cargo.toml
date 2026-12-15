@@ -1,8 +1,0 @@
-[package]
-name = "anas-ingest"
-version = "0.1.0"
-edition = "2024"
-license = "MIT"
-description = "HTTP/1 transport, routing, auth hooks, and bounded body handling for anas ingest"
-
-[dependencies]

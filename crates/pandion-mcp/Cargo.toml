@@ -1,0 +1,8 @@
+[package]
+name = "pandion-mcp"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Read-only MCP stdio proxy for pandion, backed by the REST API"
+
+[dependencies]

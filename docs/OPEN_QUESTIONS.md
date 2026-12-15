@@ -1,8 +1,8 @@
 # 待拍板事项
 
-1. **项目最终名称（拉丁语）**
-   - 当前临时代号：`anas`（拉丁语“鸭”，*anas, anatis*）。
-   - 候选方向：与 duck/数据/流/观测相关的拉丁词（需检查 crates.io/GitHub/商标可用性）。
+1. **项目名称（已定）**
+   - **Pandion**：取自鹗/鱼鹰（*Pandion haliaetus*），源自希腊神话雅典国王 Pandion，经拉丁学名使用；暗示从高处精准观测微小细节，并延续 duck 的水鸟意象。
+   - 根目录/workspace/crate 前缀统一为 `pandion-*`。
 
 2. **运行时路线**
    - A：自写同步状态机 + `mio`/epoll + std 线程（无 async runtime，内存最可控，开发量大）。

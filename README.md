@@ -1,8 +1,8 @@
-# anas（working name）
+# Pandion
 
-> 临时代号 **anas**：拉丁语“鸭”（*anas, anatis*）。最终项目名待讨论，从拉丁语中选。
+> 名称取自**鹗（鱼鹰，*Pandion haliaetus*）**：从高空精准锁定水面下的微小目标，兼具猛禽的锐利视觉与水鸟意象，延续 `duckparq`（鸭）的演化关系。
 
-`anas` 是 `duckparq` 的 Rust 重写：面向个人开发者和小型部署的可观测性与分析工具，目标是把**极致性能**与**常量内存（有界工作集）**作为一等约束，而不是优化项。
+`pandion` 是 `duckparq` 的 Rust 重写：面向个人开发者和小型部署的可观测性与分析工具，目标是把**极致性能**与**常量内存（有界工作集）**作为一等约束，而不是优化项。
 
 **当前状态：设计与 workspace 骨架，尚未实现。** 既有的 Go 版 `duckparq` 保留在相邻目录作为行为参考。
 
@@ -25,26 +25,26 @@
 | [docs/STORAGE.md](docs/STORAGE.md) | Arrow/Parquet、S3、DuckDB/DuckLake、查询内存与替代路线 |
 | [docs/IPC.md](docs/IPC.md) | OTLP 接入形态、UDS、进程内 channel、iceoryx2/Zenoh/rzmq 取舍 |
 | [docs/WORKSPACE.md](docs/WORKSPACE.md) | workspace + git submodule crate 组织、依赖方向、工作流 |
-| [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | 待拍板事项：最终名称、runtime、查询引擎、gRPC、兼容性等 |
+| [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) | 待拍板事项：runtime、查询引擎、gRPC、兼容性等 |
 
 ## Workspace 布局
 
 ```text
-anas/
+pandion/
 ├── Cargo.toml                 # [workspace] members = ["crates/*"]
 ├── Cargo.lock
 ├── AGENTS.md                  # 贡献者/agent 必须遵守的不变量
 ├── docs/
 └── crates/
-    ├── anas-core/             # 协议无关核心契约、canonical schema、内存预算原语
-    ├── anas-parse-otlp/       # 纯 OTLP 解析器（protobuf/JSON -> canonical Arrow）
-    ├── anas-parse-datadog/    # 纯 Datadog 解析器
-    ├── anas-ingest/           # HTTP/1 transport、路由、认证、分帧；调用 parser
-    ├── anas-pipeline/         # 有界字节队列、批处理、processor、fanout/ack
-    ├── anas-storage/          # Parquet/S3 写入、catalog 提交
-    ├── anas-query/            # 查询引擎封装、内存限制、流式结果
-    ├── anas-server/           # composition root 二进制（装配所有阶段）
-    └── anas-mcp/              # MCP stdio 二进制（经 REST 访问）
+    ├── pandion-core/             # 协议无关核心契约、canonical schema、内存预算原语
+    ├── pandion-parse-otlp/       # 纯 OTLP 解析器（protobuf/JSON -> canonical Arrow）
+    ├── pandion-parse-datadog/    # 纯 Datadog 解析器
+    ├── pandion-ingest/           # HTTP/1 transport、路由、认证、分帧；调用 parser
+    ├── pandion-pipeline/         # 有界字节队列、批处理、processor、fanout/ack
+    ├── pandion-storage/          # Parquet/S3 写入、catalog 提交
+    ├── pandion-query/            # 查询引擎封装、内存限制、流式结果
+    ├── pandion-server/           # composition root 二进制（装配所有阶段）
+    └── pandion-mcp/              # MCP stdio 二进制（经 REST 访问）
 ```
 
 每个 `crates/<name>` 最终是独立 git 仓库并以 submodule 引入；当前骨架先以普通目录落地（远端仓库建立后按 [docs/WORKSPACE.md](docs/WORKSPACE.md) 转换）。
